@@ -20,7 +20,8 @@ stateful part.
 | `models` | The prompt; OpenAI-compatible and offline answer models |
 | `search` | Hybrid retrieval in one SQL query |
 | `documents` | Documents, chunks and the indexing queue |
-| `worker` | extract → chunk → embed → store |
+| `worker` | extract → chunk → embed → screen → store |
+| `screening` | Finds text in documents that tries to instruct the assistant |
 | `extract`, `chunking` | Files to sections, sections to chunks |
 | `embeddings` | OpenAI-compatible and offline embeddings |
 
@@ -29,7 +30,8 @@ stateful part.
 **The code decides whether there is an answer.** The prompt asks the model to cite and to decline,
 but three checks do not depend on it. No passages found: refuse without calling the model. The
 model declines: replace its marker with a readable refusal. No valid citation in the text: refuse.
-The checks do not judge whether a cited passage really supports the sentence.
+The checks do not judge whether a cited passage really supports the sentence;
+[evals](EVALS.md) measure that.
 
 **A stream ends with the authoritative answer.** Text is sent as it is written, but whether it is
 supported is known only at the end. The last event carries the final text, and clients must replace
@@ -71,9 +73,11 @@ single method, which keeps the pipeline testable without a network.
 
 ## Security notes
 
-- Text from documents is put between `<source>` tags, and tags inside it are defused. This makes
-  prompt injection harder, not impossible. The model has no tools, so the worst outcome today is a
-  wrong answer.
+- **Prompt injection.** Every chunk is screened once, when it is indexed, by a model call whose
+  only outcome is a label; anything but a clear "clean" is quarantined, and `GET /v1/documents`
+  shows how many. Documents never share a message with the rules, and `<source>` tags inside them
+  are defused. This makes an attack harder, not impossible: a text the screener misses can still
+  mislead the answer. The offline screener knows only a few phrases.
 - Errors shown to clients and stored on documents never contain internal details; logs do.
 - One deployment serves one company. There is no tenant isolation, and one token guards all of `/v1`.
 - There is no rate limit yet. Until there is one, set a budget on the model key, for example in
