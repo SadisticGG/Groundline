@@ -84,7 +84,8 @@ class Worker:
 
 async def _main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("httpx", "httpx2"):  # one line per embedding call is noise
+        logging.getLogger(name).setLevel(logging.WARNING)
     settings = Settings()  # type: ignore[call-arg]  # filled from the environment
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
