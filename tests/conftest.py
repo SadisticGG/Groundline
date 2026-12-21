@@ -7,7 +7,11 @@ import pytest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from groundline.config import Settings
 from groundline.db import Pool, create_pool, migrate
+from groundline.documents import Documents
+from groundline.embeddings import OfflineEmbedder
+from groundline.worker import Worker
 
 
 @pytest.fixture
@@ -30,3 +34,23 @@ async def pool() -> AsyncIterator[Pool]:
             await admin.execute(
                 sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
             )
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(database_url="postgresql://unused", api_token="test-token-0123456789")  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def embedder() -> OfflineEmbedder:
+    return OfflineEmbedder()
+
+
+@pytest.fixture
+def documents(pool: Pool) -> Documents:
+    return Documents(pool)
+
+
+@pytest.fixture
+def worker(documents: Documents, embedder: OfflineEmbedder, settings: Settings) -> Worker:
+    return Worker(documents, embedder, settings)

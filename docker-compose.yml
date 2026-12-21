@@ -1,0 +1,60 @@
+# The whole service on one machine. Works without any API key; to use real
+# models copy .env.example to .env and fill it in.
+#   docker compose up --build
+name: groundline
+
+x-app: &app
+  image: groundline
+  build: .
+  environment: &env
+    GROUNDLINE_DATABASE_URL: postgresql://groundline:groundline@postgres:5432/groundline
+    GROUNDLINE_API_TOKEN: ${GROUNDLINE_API_TOKEN:-dev-token-local-only}
+    GROUNDLINE_EMBEDDING_PROVIDER: ${GROUNDLINE_EMBEDDING_PROVIDER:-offline}
+    GROUNDLINE_EMBEDDING_BASE_URL: ${GROUNDLINE_EMBEDDING_BASE_URL:-}
+    GROUNDLINE_EMBEDDING_API_KEY: ${GROUNDLINE_EMBEDDING_API_KEY:-}
+    GROUNDLINE_EMBEDDING_MODEL: ${GROUNDLINE_EMBEDDING_MODEL:-}
+    GROUNDLINE_CHAT_PROVIDER: ${GROUNDLINE_CHAT_PROVIDER:-offline}
+    GROUNDLINE_CHAT_BASE_URL: ${GROUNDLINE_CHAT_BASE_URL:-}
+    GROUNDLINE_CHAT_API_KEY: ${GROUNDLINE_CHAT_API_KEY:-}
+    GROUNDLINE_CHAT_MODEL: ${GROUNDLINE_CHAT_MODEL:-}
+    GROUNDLINE_CHAT_TEMPERATURE: ${GROUNDLINE_CHAT_TEMPERATURE:-}
+    GROUNDLINE_CHAT_REASONING_EFFORT: ${GROUNDLINE_CHAT_REASONING_EFFORT:-}
+    GROUNDLINE_MIN_SIMILARITY: ${GROUNDLINE_MIN_SIMILARITY:-}
+  extra_hosts: ["host.docker.internal:host-gateway"]  # Ollama or Switchyard on the host
+  depends_on:
+    postgres: { condition: service_healthy }
+
+services:
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8090:8000"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/readyz')"]
+      interval: 5s
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "groundline.worker"]
+    restart: unless-stopped
+
+  # Queues the demo documents once; unchanged files are skipped.
+  seed:
+    <<: *app
+    command: ["python", "-m", "groundline.load", "/knowledge"]
+    volumes: ["./demo/knowledge:/knowledge:ro"]
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: groundline
+      POSTGRES_PASSWORD: groundline
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U groundline -h localhost"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  postgres:

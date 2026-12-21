@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 2s --health-retries 30
+    env:
+      GROUNDLINE_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+      - run: uv run pytest
+
+  vulnerabilities:
+    # Known vulnerabilities in the packages that ship in the image.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+      - run: uv export --no-dev --no-emit-project --format requirements-txt -o requirements.txt
+      - run: uvx pip-audit --disable-pip --require-hashes -r requirements.txt
+
+  stack:
+    # The quick start from the README, as a user would run it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker compose up --build --detach
+      - name: Ask a question
+        run: |
+          for _ in $(seq 60); do
+            answer=$(curl -s http://localhost:8090/v1/ask \
+              -H 'Authorization: Bearer dev-token-local-only' -H 'Content-Type: application/json' \
+              -d '{"question": "How do I reset the headphones?"}' || true)
+            if echo "$answer" | grep -q '"answered":true'; then echo "$answer"; exit 0; fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1

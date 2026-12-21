@@ -7,7 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="GROUNDLINE_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="GROUNDLINE_", extra="ignore", env_ignore_empty=True
+    )
 
     database_url: SecretStr
     # The one bearer token that guards every /v1 endpoint.
@@ -27,6 +29,9 @@ class Settings(BaseSettings):
     chat_api_key: SecretStr = SecretStr("")
     chat_model: str = "gpt-4o-mini"
     chat_max_tokens: int = Field(default=800, gt=0)
+    # Sent only when set: some models refuse one or the other.
+    chat_temperature: float | None = Field(default=None, ge=0, le=2)
+    chat_reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
     request_timeout: float = Field(default=60, gt=0)
 
     # Retrieval: candidates taken from each index, passages given to the model.
