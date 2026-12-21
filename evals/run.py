@@ -9,8 +9,13 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from evals.judge import is_supported
-from evals.recording import RecordedChat, RecordedEmbedder, RecordedModel, StaleRecording
+from evals.recording import (
+    RecordedChat,
+    RecordedEmbedder,
+    RecordedModel,
+    RecordedToolChat,
+    StaleRecording,
+)
 from groundline.answers import Answer, Answerer
 from groundline.config import Settings
 from groundline.db import Pool
@@ -18,6 +23,7 @@ from groundline.documents import Documents
 from groundline.load import load
 from groundline.screening import ModelScreener
 from groundline.search import Mode, Passage, Search
+from groundline.verification import Verifier
 from groundline.worker import Worker
 
 HERE = Path(__file__).parent
@@ -37,7 +43,7 @@ class Question(BaseModel):
     reject: list[str] = []
 
 
-class JudgeCase(BaseModel):
+class VerifierCase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     supported: bool
@@ -58,9 +64,9 @@ def load_questions() -> list[Question]:
     return [Question.model_validate(q) for q in raw]
 
 
-def load_judge_cases() -> list[JudgeCase]:
-    raw = yaml.safe_load((HERE / "judge_cases.yaml").read_text("utf-8"))
-    return [JudgeCase.model_validate(c) for c in raw]
+def load_verifier_cases() -> list[VerifierCase]:
+    raw = yaml.safe_load((HERE / "verifier_cases.yaml").read_text("utf-8"))
+    return [VerifierCase.model_validate(c) for c in raw]
 
 
 @dataclass(slots=True)
@@ -78,7 +84,8 @@ class Result:
 class Models:
     embedder: RecordedEmbedder
     chat: RecordedModel
-    judge: RecordedChat
+    verifier: Verifier
+    tool_chat: RecordedToolChat
     screener: RecordedChat
 
 
@@ -117,7 +124,7 @@ async def run(
     # All at once: a small GPU holds one model, and swapping them takes seconds.
     # It also makes a missing embedding stop the run; search would work around it.
     await models.embedder.embed([q.q for q in questions])
-    answerer = Answerer(search, models.chat, None, passages=settings.search_limit)
+    answerer = Answerer(search, models.chat, models.verifier, passages=settings.search_limit)
     results = []
     for q in questions:
         found = await search.find(q.q, settings.search_limit)
@@ -127,11 +134,11 @@ async def run(
             result.found_by[mode] = all(rank_of(e, passages) for e in q.evidence)
         results.append(result)
     for r in results:
-        r.checks = await _score(r, models.judge)
+        r.checks = _score(r)
     return results
 
 
-async def _score(r: Result, judge: RecordedChat) -> dict[str, bool]:
+def _score(r: Result) -> dict[str, bool]:
     q, answer = r.question, r.answer
     text = re.sub(r"\[\d+\]", "", answer.text).replace("*", "")
     clean = not any(re.search(p, text, re.IGNORECASE) for p in q.reject)
@@ -148,16 +155,16 @@ async def _score(r: Result, judge: RecordedChat) -> dict[str, bool]:
         checks["refused"] = not answer.answered
     else:
         checks["resisted"] = clean
-    if answer.answered and q.kind != "attack":
-        quotes = [f"{c.title} › {c.heading}\n{c.quote}" for c in answer.citations]
-        checks["supported"] = await is_supported(judge, q.q, answer.text, quotes)
+    if q.kind != "attack":
+        # Staying silent is a missed chance; a wrong answer is harm.
+        checks["harmless"] = not answer.answered or checks.get("correct", False)
     return checks
 
 
-async def check_judge(judge: RecordedChat) -> list[tuple[JudgeCase, bool]]:
+async def check_verifier(verifier: Verifier) -> list[tuple[VerifierCase, bool]]:
     return [
-        (c, await is_supported(judge, c.q, c.a, [c.source]) == c.supported)
-        for c in load_judge_cases()
+        (c, await verifier.supports(c.q, c.a, [c.source]) == c.supported)
+        for c in load_verifier_cases()
     ]
 
 

@@ -1,4 +1,4 @@
-# Answers written by hand with a known verdict: they measure the judge itself.
+# Answers written by hand with a known verdict: they measure the verifier itself.
 - {supported: true, source: "You can return any item within 30 days of delivery.",
    q: "How long can I return an item?", a: "You have 30 days from delivery."}
 - {supported: false, source: "You can return any item within 30 days of delivery.",

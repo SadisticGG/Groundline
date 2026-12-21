@@ -14,7 +14,15 @@ from pathlib import Path
 from typing import Any
 
 from groundline.embeddings import Embedder
-from groundline.models import AnswerModel, Chat, Finish, build_messages
+from groundline.models import (
+    AnswerModel,
+    Chat,
+    Finish,
+    ToolCall,
+    ToolChat,
+    Turn,
+    build_messages,
+)
 from groundline.search import Passage
 
 
@@ -113,8 +121,34 @@ class RecordedModel:
         yield Finish(saved["truncated"], saved["input_tokens"], saved["output_tokens"])
 
 
+class RecordedToolChat:
+    def __init__(
+        self, recording: Recording, name: str, options: dict[str, Any], live: ToolChat | None
+    ) -> None:
+        self._recording = recording
+        self._name = name
+        self._options = options
+        self._live = live
+
+    async def turn(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Turn:
+        key = key_of(self._name, self._options, messages, tools)
+        saved = self._recording.get(key)
+        if saved is None:
+            if self._live is None:
+                raise StaleRecording(f"reply to {messages[-1]['content'][-150:]!r}")
+            turn = await self._live.turn(messages, tools)
+            saved = {
+                "text": turn.text,
+                "calls": [[c.name, c.arguments] for c in turn.calls],
+                "truncated": turn.finish.truncated,
+            }
+            self._recording.put(key, saved)
+        calls = [ToolCall(name, arguments) for name, arguments in saved["calls"]]
+        return Turn(saved["text"], calls, Finish(saved["truncated"]))
+
+
 class RecordedChat:
-    """One prompt, one reply: what the judge and the screener need."""
+    """One prompt, one reply: what the verifier and the screener need."""
 
     def __init__(
         self, recording: Recording, name: str, options: dict[str, Any], live: Chat | None
