@@ -1,5 +1,6 @@
 import pytest
 
+from groundline.config import Settings
 from groundline.db import Pool
 from groundline.documents import Documents
 from groundline.embeddings import OfflineEmbedder
@@ -60,3 +61,25 @@ async def test_vectors_of_another_model_are_ignored(pool: Pool, search: Search) 
         await conn.execute("UPDATE chunks SET embedding_model = 'other', embedding = '[1,2,3]'")
     got = await search.find("return an item", 3)
     assert got and all(p.similarity is None for p in got)
+
+
+class MeaningEmbedder(OfflineEmbedder):
+    """Knows one thing: «бонус» and "bonus" mean the same."""
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[1.0, 0.0] if "бонус" in t or "bonus" in t else [0.8, 0.6] for t in texts]
+
+
+async def test_best_match_in_another_language_is_not_buried(
+    pool: Pool, documents: Documents, settings: Settings
+) -> None:
+    embedder = MeaningEmbedder()
+    worker = Worker(documents, embedder, settings)
+    await documents.put("ru.txt", "text", "Можно оплатить бонусами до 30%".encode())
+    for i in range(8):
+        await documents.put(f"{i}.txt", "text", f"Pay for an order, part {i}".encode())
+    while await worker.run_once():
+        pass
+    search = Search(pool, embedder, candidates=20, min_similarity=0.25)
+    found = await search.find("How much of an order can I pay with bonus points?", 6)
+    assert "ru.txt" in [p.document for p in found]

@@ -3,6 +3,10 @@
 Order numbers, model names and rare terms are where vectors are weak; other
 wording is where word search is weak. Reciprocal rank fusion merges the two
 lists by position, so their scores never have to be comparable.
+
+Fusion alone buries a passage in another language than the question: the words
+cannot match, while unrelated passages collect points for "order" or "pay".
+So the best third of each list always gets a place.
 """
 
 import logging
@@ -50,7 +54,7 @@ FROM semantic s
 FULL JOIN lexical l USING (id)
 JOIN chunks c USING (id)
 JOIN documents d ON d.id = c.document_id
-ORDER BY score DESC, c.id
+ORDER BY (least(s.rank, l.rank) <= %(limit)s / 3) DESC, score DESC, c.id
 LIMIT %(limit)s
 """
 
