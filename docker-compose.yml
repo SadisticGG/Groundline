@@ -9,6 +9,10 @@ x-app: &app
   environment: &env
     GROUNDLINE_DATABASE_URL: postgresql://groundline:groundline@postgres:5432/groundline
     GROUNDLINE_API_TOKEN: ${GROUNDLINE_API_TOKEN:-dev-token-local-only}
+    GROUNDLINE_OPERATOR_TOKEN: ${GROUNDLINE_OPERATOR_TOKEN:-dev-operator-local-only}
+    GROUNDLINE_MCP_URL: http://shop:8100/mcp
+    GROUNDLINE_MCP_TOKEN: ${SHOP_TOKEN:-dev-shop-token-local}
+    GROUNDLINE_TOOLS_FILE: /demo/tools.toml
     GROUNDLINE_EMBEDDING_PROVIDER: ${GROUNDLINE_EMBEDDING_PROVIDER:-offline}
     GROUNDLINE_EMBEDDING_BASE_URL: ${GROUNDLINE_EMBEDDING_BASE_URL:-}
     GROUNDLINE_EMBEDDING_API_KEY: ${GROUNDLINE_EMBEDDING_API_KEY:-}
@@ -20,6 +24,7 @@ x-app: &app
     GROUNDLINE_CHAT_TEMPERATURE: ${GROUNDLINE_CHAT_TEMPERATURE:-}
     GROUNDLINE_CHAT_REASONING_EFFORT: ${GROUNDLINE_CHAT_REASONING_EFFORT:-}
     GROUNDLINE_MIN_SIMILARITY: ${GROUNDLINE_MIN_SIMILARITY:-}
+  volumes: ["./demo/tools.toml:/demo/tools.toml:ro"]
   extra_hosts: ["host.docker.internal:host-gateway"]  # Ollama or Switchyard on the host
   depends_on:
     postgres: { condition: service_healthy }
@@ -45,6 +50,19 @@ services:
     command: ["python", "-m", "groundline.load", "/knowledge"]
     volumes: ["./demo/knowledge:/knowledge:ro"]
 
+  # The order system of the demo shop: an MCP server that knows nothing of
+  # Groundline. Not published; only the services above reach it.
+  shop:
+    image: groundline
+    build: .
+    command: ["python", "/shop/server.py"]
+    environment:
+      SHOP_HOST: 0.0.0.0
+      SHOP_DB: /data/shop.db
+      SHOP_TOKEN: ${SHOP_TOKEN:-dev-shop-token-local}
+    volumes: ["./demo/shop:/shop:ro", "shop:/data"]
+    restart: unless-stopped
+
   postgres:
     image: pgvector/pgvector:pg17
     environment:
@@ -58,3 +76,4 @@ services:
 
 volumes:
   postgres:
+  shop:

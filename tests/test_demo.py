@@ -22,7 +22,7 @@ async def test_demo(pool: Pool, documents: Documents, worker: Worker) -> None:
     assert {d.status for d in await documents.browse(50, 0)} == {"ready"}
 
     search = Search(pool, OfflineEmbedder(), candidates=20, min_similarity=0.25)
-    answerer = Answerer(search, OfflineModel(), passages=6)
+    answerer = Answerer(search, OfflineModel(), None, passages=6)
     for question, document, page, fact in [
         ("What does the code E-4417 mean?", "shipping.md", None, "address"),
         ("How do I reset the headphones?", "voltra-x200-manual.pdf", 2, "10 seconds"),

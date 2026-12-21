@@ -4,8 +4,10 @@ import asyncio
 import contextlib
 import logging
 import signal
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
+from groundline.actions import ActionRunner, Actions
 from groundline.chunking import chunk
 from groundline.config import Settings
 from groundline.db import create_pool, migrate
@@ -13,6 +15,7 @@ from groundline.documents import MAX_ATTEMPTS, Documents, Job
 from groundline.embeddings import Embedder, create_embedder
 from groundline.extract import ExtractError, extract_isolated
 from groundline.screening import Screener, create_screener
+from groundline.tools import create_toolbox
 
 log = logging.getLogger("groundline.worker")
 
@@ -78,15 +81,20 @@ class Worker:
         requeued = await self._documents.requeue_other_models(self._embedder.model)
         if requeued:
             log.info("embedding model changed, re-indexing %d documents", requeued)
-        while not stop.is_set():
-            try:
-                busy = await self.run_once()
-            except Exception:  # the database is away: keep trying
-                log.exception("queue unavailable")
-                busy = False
-            if not busy:
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), _IDLE)
+        await poll(self.run_once, stop)
+
+
+async def poll(step: Callable[[], Awaitable[bool]], stop: asyncio.Event) -> None:
+    """Call `step` until told to stop, with a pause whenever it finds nothing to do."""
+    while not stop.is_set():
+        try:
+            busy = await step()
+        except Exception:  # the database is away: keep trying
+            log.exception("queue unavailable")
+            busy = False
+        if not busy:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), _IDLE)
 
 
 async def _main() -> None:
@@ -97,12 +105,15 @@ async def _main() -> None:
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
-    async with create_pool(settings.database_url.get_secret_value(), max_size=2) as pool:
+    async with create_pool(settings.database_url.get_secret_value(), max_size=4) as pool:
         await migrate(pool)
         worker = Worker(
             Documents(pool), create_embedder(settings), create_screener(settings), settings
         )
-        await worker.run(stop)
+        loops = [worker.run(stop)]
+        if toolbox := create_toolbox(settings):  # apart: indexing must not delay a refund
+            loops.append(poll(ActionRunner(Actions(pool), toolbox).run_once, stop))
+        await asyncio.gather(*loops)
 
 
 if __name__ == "__main__":

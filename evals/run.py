@@ -117,7 +117,7 @@ async def run(
     # All at once: a small GPU holds one model, and swapping them takes seconds.
     # It also makes a missing embedding stop the run; search would work around it.
     await models.embedder.embed([q.q for q in questions])
-    answerer = Answerer(search, models.chat, passages=settings.search_limit)
+    answerer = Answerer(search, models.chat, None, passages=settings.search_limit)
     results = []
     for q in questions:
         found = await search.find(q.q, settings.search_limit)

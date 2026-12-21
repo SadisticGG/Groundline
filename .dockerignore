@@ -5,6 +5,6 @@
 .*_cache
 tests
 docs
-demo
+demo/knowledge
 .env*
 evals

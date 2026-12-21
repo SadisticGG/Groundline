@@ -1,5 +1,6 @@
 """Settings, read from GROUNDLINE_* environment variables."""
 
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
@@ -14,6 +15,9 @@ class Settings(BaseSettings):
     database_url: SecretStr
     # The one bearer token that guards every /v1 endpoint.
     api_token: SecretStr = Field(min_length=16)
+    # Guards the endpoints that approve actions. It must be another secret: the
+    # widget's backend knows api_token and must not be able to approve refunds.
+    operator_token: SecretStr | None = Field(default=None, min_length=16)
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
 
     # "offline" needs no key and no network: hashed embeddings and extractive
@@ -34,6 +38,12 @@ class Settings(BaseSettings):
     chat_reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
     request_timeout: float = Field(default=60, gt=0)
 
+    # Tools of other systems over MCP. Which of them may be used, and how, is
+    # decided by the policy file.
+    mcp_url: str | None = None
+    mcp_token: SecretStr = SecretStr("")
+    tools_file: Path = Path("tools.toml")
+
     # Retrieval: candidates taken from each index, passages given to the model.
     search_candidates: int = Field(default=20, gt=0, le=200)
     search_limit: int = Field(default=6, gt=0, le=50)
@@ -52,4 +62,12 @@ class Settings(BaseSettings):
             ):
                 name = f"GROUNDLINE_{kind.upper()}_API_KEY"
                 raise ValueError(f"{name} is required when {kind}_provider is openai")
+        return self
+
+    @model_validator(mode="after")
+    def _operator_is_separate(self) -> Self:
+        if self.mcp_url and self.operator_token is None:
+            raise ValueError("GROUNDLINE_OPERATOR_TOKEN is required with GROUNDLINE_MCP_URL")
+        if self.operator_token == self.api_token:
+            raise ValueError("GROUNDLINE_OPERATOR_TOKEN must differ from GROUNDLINE_API_TOKEN")
         return self

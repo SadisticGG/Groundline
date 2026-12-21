@@ -5,6 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from openai import OpenAIError
+from pydantic import SecretStr
 
 from groundline.api import create_app, create_services
 from groundline.config import Settings
@@ -84,6 +85,7 @@ async def test_upload_ask_delete(client: httpx.AsyncClient, worker: Worker) -> N
 async def test_every_v1_endpoint_needs_the_token(
     settings: Settings, pool: Pool, headers: dict[str, str]
 ) -> None:
+    settings = settings.model_copy(update={"operator_token": SecretStr("operator-token-0123")})
     app = app_with(settings, pool, OfflineModel())
     calls = [
         (method, path.replace("{id}", "00000000-0000-0000-0000-000000000000"))
@@ -91,7 +93,7 @@ async def test_every_v1_endpoint_needs_the_token(
         if path.startswith("/v1")
         for method in item
     ]
-    assert len(calls) == 6
+    assert len(calls) == 13
     async with connect(app, headers) as c:
         for method, path in calls:
             assert (await c.request(method, path)).status_code == 401, (method, path)

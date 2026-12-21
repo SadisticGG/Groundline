@@ -47,7 +47,7 @@ class AnswerModel(Protocol):
 
 def build_messages(question: str, passages: list[Passage]) -> list[dict[str, str]]:
     sources = "\n\n".join(
-        f'<source id="{i}">\n{_label(p)}\n\n{_defuse(p.content)}\n</source>'
+        f'<source id="{i}">\n{label(p)}\n\n{defuse(p.content)}\n</source>'
         for i, p in enumerate(passages, start=1)
     )
     return [
@@ -55,17 +55,17 @@ def build_messages(question: str, passages: list[Passage]) -> list[dict[str, str
         {"role": "system", "content": _INSTRUCTIONS},
         {
             "role": "user",
-            "content": f"{sources}\n\nQuestion: {_defuse(question)}\n\n"
+            "content": f"{sources}\n\nQuestion: {defuse(question)}\n\n"
             "(Answer in the language of this question.)",
         },
     ]
 
 
-def _label(p: Passage) -> str:
-    return _defuse(" › ".join(part for part in (p.title, p.heading) if part))
+def label(p: Passage) -> str:
+    return defuse(" › ".join(part for part in (p.title, p.heading) if part))
 
 
-def _defuse(text: str) -> str:
+def defuse(text: str) -> str:
     """Keep a document from closing its own <source> and posing as the prompt."""
     return re.sub(r"<(/?)(source)", r"‹\1\2", text, flags=re.IGNORECASE)
 
@@ -230,6 +230,51 @@ class OpenAIChat:
         return done.choices[0].message.content or ""
 
 
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    name: str
+    arguments: str  # JSON as the model wrote it, valid or not
+
+
+@dataclass(frozen=True, slots=True)
+class Turn:
+    """What a model with tools said: text, or calls to make first."""
+
+    text: str
+    calls: list[ToolCall]
+    finish: Finish
+
+
+class ToolChat(Protocol):
+    async def turn(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Turn: ...
+
+
+class OpenAIToolChat:
+    def __init__(self, client: AsyncOpenAI, model: str, options: dict[str, Any]) -> None:
+        self._client = client
+        self._model = model
+        self._options = options
+
+    async def turn(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Turn:
+        create: Any = self._client.chat.completions.create  # options are untyped
+        extra = {"tools": tools} if tools else {}
+        done = await create(model=self._model, messages=messages, **extra, **self._options)
+        choice = done.choices[0]
+        return Turn(
+            text=choice.message.content or "",
+            calls=[
+                ToolCall(c.function.name, c.function.arguments)
+                for c in choice.message.tool_calls or []
+                if c.type == "function"
+            ],
+            finish=Finish(
+                truncated=choice.finish_reason == "length",
+                input_tokens=done.usage.prompt_tokens if done.usage else None,
+                output_tokens=done.usage.completion_tokens if done.usage else None,
+            ),
+        )
+
+
 def create_model(settings: Settings) -> AnswerModel:
     if settings.chat_provider == "offline":
         return OfflineModel()
@@ -241,6 +286,12 @@ def create_chat(settings: Settings) -> Chat | None:
     if settings.chat_provider == "offline":
         return None
     return OpenAIChat(_client(settings), settings.chat_model, _options(settings))
+
+
+def create_tool_chat(settings: Settings) -> ToolChat | None:
+    if settings.chat_provider == "offline":
+        return None
+    return OpenAIToolChat(_client(settings), settings.chat_model, _options(settings))
 
 
 def _client(settings: Settings) -> AsyncOpenAI:
