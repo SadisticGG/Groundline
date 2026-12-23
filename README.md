@@ -46,6 +46,14 @@ and the code, not the prompt, has the last word on that.
   [Switchyard](https://github.com/SadisticGG/switchyard) for fallback, budgets and cost tracking.
 - **Degrades instead of failing.** If the embedding API is down, word search still answers.
 
+- **One conversation, several ways in.** A chat widget for any website (one script, 6 kB, no
+  dependencies), a Telegram bot, or your own app over HTTP.
+- **A person can take over at any moment.** Operators see all conversations live, answer instead of
+  the assistant and hand back. A reply the assistant was still writing is dropped. If the model
+  fails three times, a person is called.
+
+![Operator console](docs/console.jpg)
+
 ## Measured quality
 
 85 questions and 24 conversations in English and Russian, with `qwen3:14b` and `bge-m3` running on
@@ -73,6 +81,9 @@ This starts the service with the documents of a fictional electronics shop
 ([demo/knowledge](demo/knowledge)) and offline models: hashed embeddings and answers quoted from
 the text. They show the whole pipeline, not the quality of a real model.
 
+- Demo shop with the chat: http://localhost:8091
+- Operator console: http://localhost:8090/console/ (login `olga`, password `demo-password`)
+
 ```bash
 curl http://localhost:8090/v1/ask \
   -H "Authorization: Bearer dev-token-local-only" -H "Content-Type: application/json" \
@@ -95,21 +106,33 @@ Changing the embedding model re-indexes the documents by itself.
 
 ### Orders and refunds
 
-Conversations need a real model. The demo shop runs as a separate MCP server; `anna` is one of its
-customers.
-
-```bash
-api() { curl -s -H "Authorization: Bearer $1" -H "Content-Type: application/json" "${@:3}" \
-  "http://localhost:8090$2"; echo; }
-
-api dev-token-local-only /v1/conversations -d '{"customer_id": "anna"}'
-api dev-token-local-only /v1/conversations/$ID/messages -d '{"text": "Please refund my headphones, one side is dead"}'
-api dev-operator-local-only "/v1/actions?status=pending"
-api dev-operator-local-only /v1/actions/$ACTION/decision -d '{"approve": true, "operator": "Olga"}'
-api dev-operator-local-only /v1/actions/$ACTION          # the outcome and the log
-```
+This needs a real model. In the demo shop sign in as Anna and write "Please refund my headphones from
+order VT-1001, one side is dead". The request appears in the console with what the shop system says
+about the order; approve it, and the refund is carried out and confirmed in the chat. The shop runs
+as a separate MCP server.
 
 What the assistant may do is a [policy file](demo/tools.toml), not a prompt.
+
+## Put it on a website
+
+```html
+<script src="https://support.example.com/widget.js" data-session="/support-session" defer></script>
+```
+
+List the site in `GROUNDLINE_WIDGET_ORIGINS`. Visitors can ask right away. For signed-in customers
+`data-session` names an endpoint of your site that opens the conversation with
+`POST /v1/conversations` and returns its `token`, so the browser never says who the customer is;
+[demo/site](demo/site/server.py) shows it in 10 lines. Colour: the CSS variable
+`--groundline-accent`. Language: that of the page, or `data-language`.
+
+**Telegram:** create a bot with @BotFather, set `GROUNDLINE_TELEGRAM_TOKEN` and run
+`docker compose --profile telegram up`. No public address is needed.
+
+**Operators:** `python -m groundline.operators add olga --name Olga --role approver`. The role
+`agent` answers customers, `approver` also decides about refunds.
+
+**Behind a reverse proxy** set uvicorn's `FORWARDED_ALLOW_IPS` to the proxy's address. Otherwise all
+visitors share one address and with it the rate limits.
 
 ## API
 
@@ -121,13 +144,15 @@ What the assistant may do is a [policy file](demo/tools.toml), not a prompt.
 | `POST /v1/search` | The passages an answer would be based on |
 | `POST /v1/ask` | An answer with citations, plain or streamed |
 | `POST /v1/conversations`, `GET /v1/conversations/{id}` | Open a conversation for a customer, read it |
-| `POST /v1/conversations/{id}/messages` | Send a message, get the reply |
-| `GET /v1/actions`, `GET /v1/actions/{id}` | Requests for approval, and the log of one (operator) |
-| `POST /v1/actions/{id}/decision`, `.../retry` | Approve, reject, run again (operator) |
+| `POST /v1/conversations/{id}/messages` | Pass on a message; the reply appears in the conversation |
+| `POST /v1/telegram-links` | A one-time code that lets a customer continue in Telegram |
+| `/v1/widget/…` | For the widget, with the token of one conversation |
+| `/v1/console/…` | For the console, with an operator's session |
 | `GET /healthz`, `GET /readyz` | Liveness and readiness |
 
-`/v1/actions` needs the bearer token `GROUNDLINE_OPERATOR_TOKEN`, everything else under `/v1`
-`GROUNDLINE_API_TOKEN`. Both are server-side secrets: do not put them into a web page. Settings and their defaults: [config.py](src/groundline/config.py).
+`GET /v1/conversations/{id}?version=…&wait=25` answers as soon as something changes. The bearer token
+`GROUNDLINE_API_TOKEN` is a server-side secret: do not put it into a web page.
+Settings and their defaults: [config.py](src/groundline/config.py).
 
 ## Development
 
@@ -140,6 +165,7 @@ export GROUNDLINE_TEST_DATABASE_URL=postgresql://postgres:dev@localhost:5439/pos
 uv run pytest
 uv run ruff check . && uv run mypy
 uv run python -m evals   # quality, from recorded model calls
+cd web && pnpm install && pnpm typecheck && pnpm test && pnpm build
 ```
 
 How it works and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

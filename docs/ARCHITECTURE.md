@@ -10,7 +10,15 @@
                        └──▶ chat API           (passages → text)
 ```
 
-The API and the worker are the same image with different commands. PostgreSQL is the only
+```
+  widget ──┐                                        ┌── worker: assistant replies
+  Telegram ┼──▶ conversation (bot, waiting, human) ◀┤
+  your app ┘          │                             └── console: operators reply
+      ▲               │ NOTIFY
+      └───────────────┴──▶ everybody who shows this conversation
+```
+
+The API, the worker and the Telegram bot are the same image with different commands. PostgreSQL is the only
 stateful part.
 
 | Module | Role |
@@ -23,7 +31,13 @@ stateful part.
 | `agent` | One reply in a conversation: sources, tools, proposals |
 | `tools` | MCP client and the policies that fence it in |
 | `actions` | Approval queue, execution, log |
-| `conversations` | Messages |
+| `conversations` | Messages, who answers, and the queue of replies |
+| `responder` | Answers what is in that queue |
+| `news` | Wakes long polls when a conversation changes |
+| `widget`, `console` | HTTP endpoints for browsers: customers and operators |
+| `telegram` | The Telegram bot |
+| `operators`, `limits` | Accounts and sessions; rate limits |
+| `services` | Puts the parts together |
 | `documents` | Documents, chunks and the indexing queue |
 | `worker` | extract → chunk → embed → screen → store |
 | `screening` | Finds text in documents that tries to instruct the assistant |
@@ -115,7 +129,47 @@ refuses to update or delete events. That stops the application, not a database a
 **The customer's orders are fetched before the model starts.** Left to look them up, the model
 invented order numbers. Fewer choices for the model turned out better than more instructions.
 
+## Channels
+
+**Receiving and answering are separate.** A channel stores the message and is done; the worker
+answers. A slow model blocks no request, a crash loses no question, and a new channel only has to
+store and to show. Several quick messages become one question. A message that arrives while a reply
+is being written gets its own.
+
+**One writer at a time.** A conversation belongs to the assistant, to nobody (a customer waits) or to
+one operator. A reply is stored only if the assistant still has the conversation and its claim is the
+newest, checked under a row lock. So a takeover takes effect at once, even in the middle of a reply.
+
+**A button calls a person, not the model.** Handing over does not depend on whether the model
+recognises the wish.
+
+**Long polling, not WebSockets.** The state of a conversation is small, so the client gets all of it
+whenever it changes: there are no events to miss or to order, and a reconnect needs no special case.
+PostgreSQL's `NOTIFY` comes from triggers, so no code path can forget it. It works through every
+proxy.
+
+**The browser proves nothing but its conversation.** Visitors get a random token for one
+conversation. Who a signed-in customer is, the site's backend says when it opens the conversation.
+Telegram accounts are linked with a one-time code from the site, and linking starts a new
+conversation, because the old one may have been held by somebody else.
+
+**Telegram: received once, delivered at least once.** The offset is saved after the message was
+stored, and the message's number is its key. Sending cannot be made exactly-once, because Telegram
+takes no key; a crash between sending and noting it repeats a message.
+
+**The widget is plain TypeScript in a shadow DOM.** A site's styles do not reach it and it brings no
+framework along. Everything is inserted as text, never as HTML. What a tool returned stays inside:
+customers only see that their order data was used.
+
 ## Security notes
+
+- **Operators** have personal accounts (scrypt). The session is an `HttpOnly`, `SameSite=Strict`
+  cookie, stored hashed; every change also needs a header that other sites cannot send. The log
+  names the account that decided. A new password or disabling an account ends its sessions.
+- **Rate limits** are counted in PostgreSQL: new conversations and messages per network address,
+  messages per conversation and Telegram chat, sign-in attempts. They slow down one abuser, not a
+  botnet: also set a budget on the model key, for example in Switchyard.
+- There is no two-factor sign-in. Restrict `/console` and `/v1/console` to your network if you can.
 
 - **Prompt injection.** Every chunk is screened once, when it is indexed, by a model call whose
   only outcome is a label; anything but a clear "clean" is quarantined, and `GET /v1/documents`
@@ -124,8 +178,4 @@ invented order numbers. Fewer choices for the model turned out better than more 
   mislead the answer. The offline screener knows only a few phrases.
 - Errors shown to clients and stored on documents never contain internal details; logs do.
 - One deployment serves one company. There is no tenant isolation.
-- The operator token proves the role, not the person: the name in the log is what the caller sent.
-  Operator accounts come with the console.
 - Lookups are not in the log, only actions are.
-- There is no rate limit yet. Until there is one, set a budget on the model key, for example in
-  Switchyard.
