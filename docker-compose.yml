@@ -5,11 +5,13 @@ name: groundline
 
 x-app: &app
   image: groundline
-  build: .
+  pull_policy: never  # built once, by the api service
   environment: &env
     GROUNDLINE_DATABASE_URL: postgresql://groundline:groundline@postgres:5432/groundline
     GROUNDLINE_API_TOKEN: ${GROUNDLINE_API_TOKEN:-dev-token-local-only}
-    GROUNDLINE_OPERATOR_TOKEN: ${GROUNDLINE_OPERATOR_TOKEN:-dev-operator-local-only}
+    GROUNDLINE_WIDGET_ORIGINS: http://localhost:8091
+    GROUNDLINE_INSECURE_COOKIES: "true"  # plain HTTP on this machine only
+    GROUNDLINE_TELEGRAM_TOKEN: ${GROUNDLINE_TELEGRAM_TOKEN:-}
     GROUNDLINE_MCP_URL: http://shop:8100/mcp
     GROUNDLINE_MCP_TOKEN: ${SHOP_TOKEN:-dev-shop-token-local}
     GROUNDLINE_TOOLS_FILE: /demo/tools.toml
@@ -32,6 +34,8 @@ x-app: &app
 services:
   api:
     <<: *app
+    pull_policy: build
+    build: .
     ports: ["127.0.0.1:8090:8000"]
     restart: unless-stopped
     healthcheck:
@@ -50,11 +54,40 @@ services:
     command: ["python", "-m", "groundline.load", "/knowledge"]
     volumes: ["./demo/knowledge:/knowledge:ro"]
 
+  # Adds the operator olga; an existing account is not changed.
+  operator:
+    <<: *app
+    command: ["python", "-m", "groundline.operators", "add", "olga", "--name", "Olga", "--role", "approver"]
+    environment:
+      <<: *env
+      GROUNDLINE_OPERATOR_PASSWORD: ${GROUNDLINE_OPERATOR_PASSWORD:-demo-password}
+
+  # docker compose --profile telegram up; needs GROUNDLINE_TELEGRAM_TOKEN.
+  telegram:
+    <<: *app
+    profiles: ["telegram"]
+    command: ["python", "-m", "groundline.telegram"]
+    restart: unless-stopped
+
+  # The demo shop's website with the widget on it.
+  site:
+    image: groundline
+    pull_policy: never
+    command: ["python", "/site/server.py"]
+    environment:
+      SITE_HOST: 0.0.0.0
+      GROUNDLINE_URL: http://api:8000
+      GROUNDLINE_API_TOKEN: ${GROUNDLINE_API_TOKEN:-dev-token-local-only}
+      TELEGRAM_BOT: ${TELEGRAM_BOT:-}
+    volumes: ["./demo/site:/site:ro"]
+    ports: ["127.0.0.1:8091:8091"]
+    restart: unless-stopped
+
   # The order system of the demo shop: an MCP server that knows nothing of
   # Groundline. Not published; only the services above reach it.
   shop:
     image: groundline
-    build: .
+    pull_policy: never
     command: ["python", "/shop/server.py"]
     environment:
       SHOP_HOST: 0.0.0.0
