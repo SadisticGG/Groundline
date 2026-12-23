@@ -28,6 +28,7 @@ from groundline.extract import KINDS, kind_of
 from groundline.search import Passage
 from groundline.services import Key, Name, Text, Use, Version, Wait, services_from
 from groundline.telegram import create_link
+from groundline.web import mount_web
 
 log = logging.getLogger("groundline.api")
 
@@ -245,6 +246,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     app.include_router(widget.router(settings))
     app.include_router(console.router(settings))
+    if settings.web_dir:
+        mount_web(app, settings.web_dir)
     return app
 
 
