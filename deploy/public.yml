@@ -1,0 +1,36 @@
+# The demo on a server of its own, with HTTPS. See deploy/README.md.
+#   docker compose -f docker-compose.yml -f deploy/public.yml up -d --build
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SHOP_DOMAIN: ${SHOP_DOMAIN:?the address of the shop, e.g. shop.example.com}
+      SUPPORT_DOMAIN: ${SUPPORT_DOMAIN:?the address of the support service, e.g. support.example.com}
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    restart: unless-stopped
+
+  api:
+    ports: !reset []
+    environment:
+      GROUNDLINE_API_TOKEN: ${GROUNDLINE_API_TOKEN:?a random secret}
+      GROUNDLINE_WIDGET_ORIGINS: https://${SHOP_DOMAIN}
+      GROUNDLINE_INSECURE_COOKIES: "false"
+      # Only Caddy reaches this port, and it does not pass on what clients claim.
+      FORWARDED_ALLOW_IPS: "*"
+
+  operator:
+    environment:
+      GROUNDLINE_OPERATOR_PASSWORD: ${GROUNDLINE_OPERATOR_PASSWORD:?at least 10 characters}
+
+  site:
+    ports: !reset []
+    environment:
+      GROUNDLINE_PUBLIC_URL: https://${SUPPORT_DOMAIN}
+
+  shop:
+    environment:
+      SHOP_TOKEN: ${SHOP_TOKEN:?a random secret}
+
+volumes:
+  caddy:

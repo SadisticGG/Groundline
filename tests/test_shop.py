@@ -48,3 +48,13 @@ def test_same_key_at_the_same_moment(shop: Shop) -> None:
 def test_refund_is_refused(shop: Shop, order: str, message: str) -> None:
     with pytest.raises(ToolError, match=message):
         shop.refund("anna", order, "x", "k")
+
+
+def test_guests_of_the_demo_do_not_share_orders(tmp_path: Path) -> None:
+    shop = Shop(tmp_path / "shop.db")
+    assert len(shop.orders("guest-1")) == len(shop.orders("guest-2")) == len(shop.orders("anna"))
+    shop.refund("guest-1", "VT-1001", "", "key-1")
+    assert shop.order("guest-1", "VT-1001")["status"] == "refunded"
+    assert shop.order("guest-2", "VT-1001")["status"] == "delivered"
+    assert shop.order("anna", "VT-1001")["status"] == "delivered"
+    assert shop.orders("stranger") == []
