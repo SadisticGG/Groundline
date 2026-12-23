@@ -397,6 +397,38 @@ async def test_works_without_a_language_model(web: Settings, pool: Pool) -> None
         assert not (await say(client, await start(client), "anything?"))["answered"]
 
 
+async def test_a_ceiling_for_all_strangers_together(web: Settings, pool: Pool) -> None:
+    web = web.model_copy(update={"daily_messages": 3})
+    async with service(web, pool) as client:
+        one, two = await open_widget(client), await open_widget(client)
+        codes = [await write(client, me, "x", f"k{i}") for i, me in enumerate([one, two, one, two])]
+        assert codes == [202, 202, 202, 503]
+        # The company's own backend is not a stranger.
+        id = await start(client)
+        got = await client.post(f"/v1/conversations/{id}/messages", json={"text": "hi"})
+        assert got.status_code == 202
+
+
+async def test_old_messages_are_deleted(web: Settings, pool: Pool) -> None:
+    async with service(web, pool, chat=ScriptedChat("NO_ANSWER")) as client:
+        conversations = with_services(client).conversations
+        old, fresh = await open_widget(client), await open_widget(client)
+        await write(client, old, "old", "k")
+        await write(client, fresh, "fresh", "k")
+        async with pool.connection() as conn:
+            await conn.execute(
+                "UPDATE conversations SET updated_at = now() - interval '31 days',"
+                " reply_after = NULL"
+                " WHERE id = (SELECT conversation_id FROM messages WHERE text = 'old')"
+            )
+        assert await conversations.forget(30) == 1
+        assert (await read(client, old))["messages"] == []
+        assert len((await read(client, fresh))["messages"]) == 1
+        # The customer may still come back.
+        await write(client, old, "again", "k2")
+        assert await with_services(client).responder.run_once()
+
+
 async def make_due(pool: Pool) -> None:
     async with pool.connection() as conn:
         await conn.execute(

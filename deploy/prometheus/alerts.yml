@@ -1,0 +1,34 @@
+groups:
+  - name: groundline
+    rules:
+      - alert: CustomerWaitsForPerson
+        expr: groundline_longest_wait_seconds > 300
+        annotations:
+          summary: A customer has waited more than 5 minutes for a person.
+
+      - alert: AssistantFails
+        # Of all replies in 10 minutes, more than a tenth ended in an error.
+        expr: >
+          sum(increase(groundline_replies_total{outcome="error"}[10m]))
+          > 0.1 * sum(increase(groundline_replies_total[10m]))
+        for: 2m
+        annotations:
+          summary: The language model or the database fails; customers are handed to people.
+
+      - alert: RepliesPileUp
+        expr: groundline_replies_due > 10
+        for: 3m
+        annotations:
+          summary: The workers cannot keep up. Raise GROUNDLINE_RESPONDERS or add a worker.
+
+      - alert: ActionOutcomeUnknown
+        expr: groundline_actions{status="unknown"} > 0
+        annotations:
+          summary: Nobody knows whether a refund went through. Check the shop system, then retry.
+
+      - alert: ProcessDown
+        # The Telegram bot is optional, so its absence is no alert.
+        expr: up{job="groundline", instance!~"telegram.*"} == 0
+        for: 1m
+        annotations:
+          summary: "{{ $labels.instance }} does not answer."

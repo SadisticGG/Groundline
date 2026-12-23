@@ -21,7 +21,7 @@ from groundline.tools import (
     check_arguments,
     load_policies,
 )
-from tests.service import ScriptedChat, operator, say, service, sign_in, start
+from tests.service import ScriptedChat, operator, say, service, sign_in, start, with_services
 
 POLICIES = load_policies(Path(__file__).parents[1] / "demo" / "tools.toml")
 
@@ -347,3 +347,13 @@ async def test_bad_arguments_are_refused(toolbox: Toolbox, raw: str) -> None:
 async def make_due(pool: Pool) -> None:
     async with pool.connection() as conn:
         await conn.execute("UPDATE actions SET run_after = now()")
+
+
+async def test_an_open_request_keeps_its_conversation(
+    settings: Settings, pool: Pool, toolbox: Toolbox
+) -> None:
+    async with service(settings, pool, toolbox, ScriptedChat(refund())) as client:
+        await say(client, await start(client), "refund VT-1001")
+        async with pool.connection() as conn:
+            await conn.execute("UPDATE conversations SET updated_at = now() - interval '1 year'")
+        assert await with_services(client).conversations.forget(30) == 0

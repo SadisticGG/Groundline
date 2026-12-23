@@ -6,6 +6,7 @@ import logging
 import signal
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from functools import partial
 
 from groundline.actions import ActionRunner
 from groundline.chunking import chunk
@@ -15,7 +16,8 @@ from groundline.documents import MAX_ATTEMPTS, Documents, Job
 from groundline.embeddings import Embedder, create_embedder
 from groundline.extract import ExtractError, extract_isolated
 from groundline.screening import Screener, create_screener
-from groundline.services import services_from
+from groundline.services import Services, services_from
+from groundline.telemetry import INDEXED, measure, span, start_telemetry
 from groundline.tools import create_toolbox
 
 log = logging.getLogger("groundline.worker")
@@ -40,11 +42,15 @@ class Worker:
         if job.attempts > MAX_ATTEMPTS:  # it kept killing the worker
             await self._documents.fail(job, "Indexing was interrupted too many times.")
             return True
+        outcome = "error"
         try:
-            await self._index(job)
+            with span("index", document=str(job.id)):
+                await self._index(job)
+            outcome = "ok"
         except ExtractError as e:
             log.info("document %s rejected: %s", job.id, e)
             await self._documents.fail(job, str(e))
+            outcome = "rejected"
         except Exception:
             # The cause goes to the log only: it may name hosts or keys.
             log.exception("document %s failed, attempt %d", job.id, job.attempts)
@@ -54,6 +60,7 @@ class Worker:
                 "Indexing failed." + (" It will be retried." if retry else ""),
                 retry_in=timedelta(seconds=5 * 4 ** (job.attempts - 1)) if retry else None,
             )
+        INDEXED.labels(outcome).inc()
         return True
 
     async def _index(self, job: Job) -> None:
@@ -99,11 +106,22 @@ async def poll(
                 await asyncio.wait_for(stop.wait(), idle)
 
 
+async def housekeeping(services: Services, settings: Settings) -> bool:
+    await services.limits.sweep_once()
+    await measure(services.pool)
+    if settings.retention_days and (
+        gone := await services.conversations.forget(settings.retention_days)
+    ):
+        log.info("%d old messages deleted", gone)
+    return False
+
+
 async def _main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     for name in ("httpx", "httpx2"):  # one line per embedding call is noise
         logging.getLogger(name).setLevel(logging.WARNING)
     settings = Settings()  # type: ignore[call-arg]  # filled from the environment
+    start_telemetry(settings, "worker")
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
@@ -116,7 +134,7 @@ async def _main() -> None:
         )
         # Apart from each other: indexing must not delay a reply or a refund.
         services = services_from(settings, pool)
-        loops = [worker.run(stop), poll(services.limits.sweep_once, stop, idle=60)]
+        loops = [worker.run(stop), poll(partial(housekeeping, services, settings), stop, idle=15)]
         loops += [
             poll(services.responder.run_once, stop, idle=0.3) for _ in range(settings.responders)
         ]

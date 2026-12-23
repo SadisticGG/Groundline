@@ -25,6 +25,7 @@ from groundline.conversations import Conversations, Message
 from groundline.db import Pool, create_pool, migrate
 from groundline.limits import Limits
 from groundline.operators import digest
+from groundline.telemetry import DELIVERIES, start_telemetry
 from groundline.worker import poll
 
 log = logging.getLogger("groundline.telegram")
@@ -51,6 +52,11 @@ _TEXT_ONLY = ("I can only read text messages.", "Я понимаю только 
 _SLOW_DOWN = (
     "That is too many messages at once. Please wait a minute.",
     "Слишком много сообщений подряд. Подождите минуту.",
+)
+
+_FULL = (
+    "I have reached my limit for today. Please write again tomorrow.",
+    "На сегодня мой лимит исчерпан. Напишите, пожалуйста, завтра.",
 )
 
 
@@ -85,7 +91,10 @@ class TelegramClient:
 
 
 class Bot:
-    def __init__(self, pool: Pool, client: TelegramClient) -> None:
+    def __init__(
+        self, pool: Pool, client: TelegramClient, *, daily_messages: int | None = None
+    ) -> None:
+        self._daily_messages = daily_messages
         self._pool = pool
         self._client = client
         self._conversations = Conversations(pool)
@@ -141,6 +150,9 @@ class Bot:
         id = await self._conversation(chat_id)
         if command == "/human":
             await self._conversations.call_person(id, russian=russian)
+            return
+        if not await self._limits.allow_today(self._daily_messages):
+            await self._say(chat_id, _FULL[russian])
             return
         await self._conversations.receive(id, text[:2000], f"telegram:{message['message_id']}")
         await self._quietly("sendChatAction", chat_id=chat_id, action="typing")
@@ -208,6 +220,7 @@ class Bot:
                 await self._client.call("sendMessage", chat_id=chat_id, text=part)
         except TelegramError as e:
             log.warning("message %d not sent: %s", id, e)
+            DELIVERIES.labels(str(e.code)).inc()
             # 400 and 403 are final: the chat is gone or the bot was blocked.
             if e.code not in (400, 403) and row["failures"] + 1 < _MAX_FAILURES:
                 wait = timedelta(seconds=e.retry_after or 2 * 4 ** row["failures"])
@@ -218,6 +231,8 @@ class Bot:
                         [wait, 0 if e.retry_after else 1, chat_id],
                     )
                 return True
+        else:
+            DELIVERIES.labels("ok").inc()
         async with self._pool.connection() as conn:
             await conn.execute(
                 "UPDATE telegram_chats SET delivered_id = %s, failures = 0 WHERE chat_id = %s"
@@ -270,6 +285,7 @@ async def _main() -> None:
     token = settings.telegram_token.get_secret_value()
     if not token:
         raise SystemExit("GROUNDLINE_TELEGRAM_TOKEN is not set.")
+    start_telemetry(settings, "telegram")
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
@@ -281,7 +297,8 @@ async def _main() -> None:
     ):
         await migrate(pool)
         await lock.execute("SELECT pg_advisory_lock(%s)", [_LOCK])
-        bot = Bot(pool, TelegramClient(http, settings.telegram_url, token))
+        client = TelegramClient(http, settings.telegram_url, token)
+        bot = Bot(pool, client, daily_messages=settings.daily_messages)
         log.info("receiving messages")
         receiving = asyncio.create_task(poll(bot.receive_once, stop, idle=3))
         await poll(bot.deliver_once, stop, idle=0.5)

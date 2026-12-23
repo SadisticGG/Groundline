@@ -1,0 +1,17 @@
+{$SHOP_DOMAIN} {
+	encode
+	reverse_proxy site:8091
+}
+
+{$SUPPORT_DOMAIN} {
+	encode
+	# Only what browsers need. The rest of the API is for the site's backend,
+	# which reaches it from inside.
+	@browser path /widget.js /v1/widget/* /console /console/* /v1/console/*
+	handle @browser {
+		reverse_proxy api:8000
+	}
+	handle {
+		respond 404
+	}
+}

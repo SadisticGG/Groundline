@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from groundline.answers import is_russian
 from groundline.db import Pool
+from groundline.telemetry import span
 from groundline.tools import Moment, Policy, Toolbox, ToolRefused
 
 log = logging.getLogger("groundline.actions")
@@ -309,9 +310,10 @@ class ActionRunner:
             spec = (await self._toolbox.specs()).get(action.tool)
             if spec is None or policies[action.tool].policy != "approve":
                 raise ToolRefused("The tool is no longer offered.")
-            result = await self._toolbox.call(
-                spec, action.arguments, customer_id=action.customer_id, key=str(action.id)
-            )
+            with span("action", action=str(action.id), attempt=action.attempts):
+                result = await self._toolbox.call(
+                    spec, action.arguments, customer_id=action.customer_id, key=str(action.id)
+                )
         except ToolRefused as e:
             log.info("action %s refused: %s", action.id, e)
             await self._actions.finish(

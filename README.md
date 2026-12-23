@@ -125,7 +125,7 @@ List the site in `GROUNDLINE_WIDGET_ORIGINS`. Visitors can ask right away. For s
 [demo/site](demo/site/server.py) shows it in 10 lines. Colour: the CSS variable
 `--groundline-accent`. Language: that of the page, or `data-language`.
 
-**Telegram:** create a bot with @BotFather, set `GROUNDLINE_TELEGRAM_TOKEN` and run
+**Telegram:** create a bot with @BotFather, set `GROUNDLINE_TELEGRAM_TOKEN` in `.env` and run
 `docker compose --profile telegram up`. No public address is needed.
 
 **Operators:** `python -m groundline.operators add olga --name Olga --role approver`. The role
@@ -133,6 +133,23 @@ List the site in `GROUNDLINE_WIDGET_ORIGINS`. Visitors can ask right away. For s
 
 **Behind a reverse proxy** set uvicorn's `FORWARDED_ALLOW_IPS` to the proxy's address. Otherwise all
 visitors share one address and with it the rate limits.
+
+## Running it
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile monitoring up
+```
+
+![Dashboard](docs/dashboard.jpg)
+
+Grafana is at http://localhost:8092, Prometheus with five [alerts](deploy/prometheus/alerts.yml) at
+http://localhost:8093, traces at http://localhost:8094. Metrics and traces name outcomes, times and
+tokens, never what people wrote. "Replies by outcome" also shows what your documents lack: a refusal
+is a question without an answer in them.
+
+On a public server with HTTPS: [deploy/README.md](deploy/README.md).
+`GROUNDLINE_DAILY_MESSAGES` puts a ceiling on what strangers can cost you,
+`GROUNDLINE_RETENTION_DAYS` deletes old conversations.
 
 ## API
 

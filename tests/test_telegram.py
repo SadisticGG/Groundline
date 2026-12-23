@@ -141,6 +141,17 @@ async def test_flood_and_slow_down(pool: Pool, bot: Bot, telegram: FakeTelegram)
     assert len(telegram.sent) == 1 and "too many" in telegram.sent[0][1]
 
 
+async def test_daily_ceiling(pool: Pool, telegram: FakeTelegram) -> None:
+    http = httpx.AsyncClient(transport=httpx.MockTransport(telegram))
+    client = TelegramClient(http, "https://telegram.test", TOKEN)
+    telegram.write("one")
+    telegram.write("two")
+    await Bot(pool, client, daily_messages=1).receive_once()
+    assert [text for _, text in telegram.sent] == [
+        "I have reached my limit for today. Please write again tomorrow."
+    ]
+
+
 async def test_refusals(pool: Pool, bot: Bot, telegram: FakeTelegram) -> None:
     telegram.write("/human")
     await bot.receive_once()

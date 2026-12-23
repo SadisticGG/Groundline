@@ -8,6 +8,7 @@ from typing import Protocol
 from openai import AsyncOpenAI
 
 from groundline.config import Settings
+from groundline.telemetry import model_call
 
 _BATCH = 64
 
@@ -30,9 +31,13 @@ class OpenAIEmbedder:
         vectors: list[list[float]] = []
         for i in range(0, len(texts), _BATCH):
             batch = texts[i : i + _BATCH]
-            answer = await self._client.embeddings.create(
-                model=self.model, input=batch, encoding_format="float"
-            )
+            with model_call("embeddings", self.model) as call:
+                answer = await self._client.embeddings.create(
+                    model=self.model,
+                    input=batch,
+                    encoding_format="float",
+                    extra_headers=call.headers,
+                )
             if len(answer.data) != len(batch):
                 raise RuntimeError("the embedding API returned a wrong number of vectors")
             vectors += [d.embedding for d in sorted(answer.data, key=lambda d: d.index)]

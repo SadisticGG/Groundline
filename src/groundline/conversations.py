@@ -81,6 +81,8 @@ class Turn:
     history: list[Message]
     question: str
     last_id: int
+    # When the first of them was written.
+    asked_at: datetime | None
     claim: int
     failures: int
 
@@ -204,6 +206,7 @@ class Conversations:
             history=[m for m in messages if m not in new],
             question="\n".join(m.text for m in new)[-2000:],
             last_id=new[-1].id if new else row["answered_id"],
+            asked_at=new[0].created_at if new else None,
             claim=row["claims"],
             failures=row["failures"],
         )
@@ -301,6 +304,22 @@ class Conversations:
             )
             await conn.execute("UPDATE conversations SET updated_at = now() WHERE id = %s", [id])
             return True
+
+    async def forget(self, days: int) -> int:
+        """Delete the messages of conversations that nobody touched for `days`.
+
+        Actions and their log stay: they are the record of what was paid and why."""
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                """
+                DELETE FROM messages m USING conversations c
+                WHERE c.id = m.conversation_id AND c.updated_at < now() - %s
+                  AND NOT EXISTS (SELECT 1 FROM actions a WHERE a.conversation_id = c.id
+                      AND a.status IN ('pending', 'approved', 'running', 'unknown'))
+                """,
+                [timedelta(days=days)],
+            )
+            return cur.rowcount
 
 
 async def _lock(

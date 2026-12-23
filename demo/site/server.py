@@ -20,19 +20,21 @@ from starlette.routing import Route
 API = os.environ.get("GROUNDLINE_URL", "http://127.0.0.1:8090")
 PUBLIC = os.environ.get("GROUNDLINE_PUBLIC_URL", "http://localhost:8090")
 TOKEN = os.environ["GROUNDLINE_API_TOKEN"]
+HTTPS = PUBLIC.startswith("https:")
 BOT = os.environ.get("TELEGRAM_BOT", "")
 COOKIE = "voltra_session"
 PAGE = (Path(__file__).parent / "page.html").read_text("utf-8")
 
-# Session -> token of the customer's conversation. A real shop has accounts and a database.
-signed_in: dict[str, str | None] = {}
+# Session -> customer and the token of their conversation. A real shop has accounts and a database.
+signed_in: dict[str, tuple[str, str | None]] = {}
+MAX_SESSIONS = 10_000
 
 
-async def call(path: str) -> dict[str, str]:
+async def call(path: str, customer_id: str) -> dict[str, str]:
     async with httpx.AsyncClient(base_url=API) as api:
         response = await api.post(
             path,
-            json={"customer_id": "anna"},
+            json={"customer_id": customer_id},
             headers={"Authorization": f"Bearer {TOKEN}"},
         )
         response.raise_for_status()
@@ -54,11 +56,13 @@ async def page(request: Request) -> HTMLResponse:
 
 
 async def sign_in(_: Request) -> RedirectResponse:
-    """The demo has one customer and no password."""
+    """No password: every guest becomes an Anna of their own, with the same orders."""
+    if len(signed_in) >= MAX_SESSIONS:
+        signed_in.pop(next(iter(signed_in)))
     session = secrets.token_urlsafe(32)
-    signed_in[session] = None
+    signed_in[session] = (f"guest-{secrets.token_hex(4)}", None)
     response = RedirectResponse("/", 303)
-    response.set_cookie(COOKIE, session, httponly=True, samesite="lax")
+    response.set_cookie(COOKIE, session, httponly=True, samesite="lax", secure=HTTPS)
     return response
 
 
@@ -74,15 +78,17 @@ async def session(request: Request) -> Response:
     id = request.cookies.get(COOKIE, "")
     if id not in signed_in:
         return Response(status_code=204)
-    token = signed_in[id] or (await call("/v1/conversations"))["token"]
-    signed_in[id] = token
+    customer, token = signed_in[id]
+    token = token or (await call("/v1/conversations", customer))["token"]
+    signed_in[id] = (customer, token)
     return JSONResponse({"token": token})
 
 
 async def telegram(request: Request) -> RedirectResponse:
-    if request.cookies.get(COOKIE) not in signed_in or not BOT:
+    id = request.cookies.get(COOKIE, "")
+    if id not in signed_in or not BOT:
         return RedirectResponse("/", 303)
-    code = (await call("/v1/telegram-links"))["code"]
+    code = (await call("/v1/telegram-links", signed_in[id][0]))["code"]
     return RedirectResponse(f"https://t.me/{BOT}?start={code}", 303)
 
 

@@ -23,10 +23,11 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS orders (
-    order_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, items TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS customer_orders (
+    order_id TEXT NOT NULL, customer_id TEXT NOT NULL, items TEXT NOT NULL,
     total TEXT NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL,
-    ordered_on TEXT NOT NULL, delivered_on TEXT);
+    ordered_on TEXT NOT NULL, delivered_on TEXT,
+    PRIMARY KEY (customer_id, order_id));
 CREATE TABLE IF NOT EXISTS done (
     idempotency_key TEXT PRIMARY KEY, tool TEXT NOT NULL, result TEXT NOT NULL);
 """
@@ -39,6 +40,10 @@ _ORDERS = [
     ("VT-2001", "ivan", "Kettle Lumo K1", "39.90", "delivered", 9, 5),
 ]
 
+# Everybody who tries the demo gets a copy of Anna's orders, so that one guest's
+# refund is not the end of the demo for the next.
+GUEST = "guest-"
+
 
 class Shop:
     def __init__(self, path: Path | str, today: Callable[[], date] = date.today) -> None:
@@ -47,19 +52,25 @@ class Shop:
         with self._transaction() as db:
             for statement in _SCHEMA.split(";"):
                 db.execute(statement)
-            for order, customer, items, total, status, ordered, delivered in _ORDERS:
-                db.execute(
-                    "INSERT OR IGNORE INTO orders VALUES (?, ?, ?, ?, 'EUR', ?, ?, ?)",
-                    [
-                        order,
-                        customer,
-                        items,
-                        total,
-                        status,
-                        self._ago(ordered),
-                        None if delivered is None else self._ago(delivered),
-                    ],
-                )
+            for customer in {customer for _, customer, *_ in _ORDERS}:
+                self._add_orders(db, customer, customer)
+
+    def _add_orders(self, db: sqlite3.Connection, customer_id: str, like: str) -> None:
+        for order, customer, items, total, status, ordered, delivered in _ORDERS:
+            if customer != like:
+                continue
+            db.execute(
+                "INSERT OR IGNORE INTO customer_orders VALUES (?, ?, ?, ?, 'EUR', ?, ?, ?)",
+                [
+                    order,
+                    customer_id,
+                    items,
+                    total,
+                    status,
+                    self._ago(ordered),
+                    None if delivered is None else self._ago(delivered),
+                ],
+            )
 
     def _ago(self, days: int) -> str:
         return (self._today() - timedelta(days=days)).isoformat()
@@ -77,8 +88,11 @@ class Shop:
 
     def orders(self, customer_id: str) -> list[dict[str, Any]]:
         with self._transaction() as db:
+            if customer_id.startswith(GUEST):
+                self._add_orders(db, customer_id, "anna")
             rows = db.execute(
-                "SELECT * FROM orders WHERE customer_id = ? ORDER BY order_id", [customer_id]
+                "SELECT * FROM customer_orders WHERE customer_id = ? ORDER BY order_id",
+                [customer_id],
             ).fetchall()
         return [self._view(r) for r in rows]
 
@@ -94,7 +108,9 @@ class Shop:
             if order["status"] != "delivered":
                 raise ToolError(f"Order {order['order_id']} is {order['status']}, not delivered.")
             db.execute(
-                "UPDATE orders SET status = 'refunded' WHERE order_id = ?", [order["order_id"]]
+                "UPDATE customer_orders SET status = 'refunded'"
+                " WHERE order_id = ? AND customer_id = ?",
+                [order["order_id"], customer_id],
             )
             result = {
                 "refund_id": f"R-{key[:8]}",
@@ -124,7 +140,7 @@ class Shop:
     @staticmethod
     def _find(db: sqlite3.Connection, customer_id: str, order_id: str) -> sqlite3.Row:
         row: sqlite3.Row | None = db.execute(
-            "SELECT * FROM orders WHERE order_id = ? AND customer_id = ?",
+            "SELECT * FROM customer_orders WHERE order_id = ? AND customer_id = ?",
             [order_id.strip().upper(), customer_id],
         ).fetchone()
         if row is None:  # the same words for a foreign order: do not confirm it exists

@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     insecure_cookies: bool = False
     telegram_token: SecretStr = SecretStr("")
     telegram_url: str = "https://api.telegram.org"
+    # Messages of visitors and Telegram users per day, all together: a ceiling
+    # for what strangers can cost you. Unset: no ceiling.
+    daily_messages: int | None = Field(default=None, gt=0)
+    # Delete the messages of conversations that rested this long. Unset: keep them.
+    retention_days: int | None = Field(default=None, gt=0)
+    # Prometheus metrics, on a port of their own. Unset: none.
+    metrics_port: int | None = Field(default=None, gt=0, lt=65536)
     # Conversations answered at the same time.
     responders: int = Field(default=2, gt=0, le=50)
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
