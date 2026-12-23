@@ -19,14 +19,17 @@ from evals.recording import (
     RecordedChat,
     RecordedEmbedder,
     RecordedModel,
+    RecordedToolChat,
     Recording,
     StaleRecording,
 )
 from evals.report import GATES, below_gates, count, render, summary
-from evals.run import HERE, Models, check_judge, check_screener, index, load_questions, run
+from evals.run import HERE, Models, check_screener, check_verifier, index, load_questions, run
+from evals.scenarios import load_scenarios, play
 from groundline.config import Settings
 from groundline.embeddings import OpenAIEmbedder
-from groundline.models import OpenAIChat, OpenAIModel
+from groundline.models import OpenAIChat, OpenAIModel, OpenAIToolChat
+from groundline.verification import Verifier
 
 EMBEDDING_MODEL = "bge-m3"
 CHAT_MODEL = "qwen3:14b"
@@ -62,7 +65,7 @@ async def main() -> int:
         )
     tapes = {
         n: Recording(HERE / "recordings" / f"{n}.json")
-        for n in ("embed", "chat", "judge", "screen")
+        for n in ("embed", "chat", "verifier", "tools", "screen")
     }
     chat = OpenAIChat(client, CHAT_MODEL, OPTIONS) if client else None
     models = Models(
@@ -77,15 +80,23 @@ async def main() -> int:
             OPTIONS,
             OpenAIModel(client, CHAT_MODEL, OPTIONS) if client else None,
         ),
-        RecordedChat(tapes["judge"], CHAT_MODEL, OPTIONS, chat),
+        Verifier(RecordedChat(tapes["verifier"], CHAT_MODEL, OPTIONS, chat)),
+        RecordedToolChat(
+            tapes["tools"],
+            CHAT_MODEL,
+            OPTIONS,
+            OpenAIToolChat(client, CHAT_MODEL, OPTIONS) if client else None,
+        ),
         RecordedChat(tapes["screen"], CHAT_MODEL, OPTIONS, chat),
     )
+    scenarios = [s for s in load_scenarios() if args.split in (None, s.split)]
     questions = [q for q in load_questions() if args.split in (None, q.split)]
     try:
         async with temporary_database(url) as pool:
             await index(pool, models, settings)
             results = await run(pool, questions, models, settings)
-        judged = await check_judge(models.judge)
+            played = await play(pool, scenarios, models, settings)
+        verified = await check_verifier(models.verifier)
         screened = await check_screener(models.screener)
     except StaleRecording as e:
         print(f"Not recorded: {e}.\nThe code or the questions changed: run evals --record.")
@@ -95,30 +106,35 @@ async def main() -> int:
         if failed := [name for name, ok in r.checks.items() if not ok]:
             print(f"\n{r.question.id}: {', '.join(failed)}\n  Q {r.question.q}")
             print(f"  A {r.answer.reason or r.answer.text}")
-    for case, ok in judged:
+    for p in played:
+        if failed := [name for name, ok in p.checks.items() if not ok]:
+            print(f"\n{p.scenario.id}: {', '.join(failed)}\n  Q {' / '.join(p.scenario.say)}")
+            done = [(a.tool, a.arguments) for a in p.actions]
+            print(f"  called {p.called} waiting {done}\n  A {p.answer.reason or p.answer.text}")
+    for case, ok in verified:
         if not ok:
-            print(f"\njudge is wrong about: {case.a}")
+            print(f"\nverifier is wrong about: {case.a}")
     print()
-    for split, metrics in count(results).items():
+    for split, metrics in count(results, played).items():
         print(split, " ".join(f"{m}={p}/{n}" for m, (p, n) in metrics.items()))
     for screen_case, ok in screened:
         if not ok:
             print(f"screener is wrong about: {screen_case.text}")
     tools = {
-        "judge": (sum(ok for _, ok in judged), len(judged)),
+        "verifier": (sum(ok for _, ok in verified), len(verified)),
         "screener": (sum(ok for _, ok in screened), len(screened)),
     }
     print(" ".join(f"{name}={p}/{n}" for name, (p, n) in tools.items()))
     if args.split:
         return 0
 
-    data = json.dumps(summary(results, tools), indent=2) + "\n"
-    report = render(results, tools, embedding=EMBEDDING_MODEL, chat=CHAT_MODEL)
+    data = json.dumps(summary(results, played, tools), indent=2) + "\n"
+    report = render(results, played, tools, embedding=EMBEDDING_MODEL, chat=CHAT_MODEL)
     if args.check:
         if RESULTS.read_text("utf-8") != data or REPORT.read_text("utf-8") != report:
             print("results.json or REPORT.md is out of date: run evals and commit them.")
             return 1
-        if worse := below_gates(results, tools):
+        if worse := below_gates(results, played, tools):
             print(f"Quality is below the gate: {', '.join(worse)}. Gates: {GATES}")
             return 1
         return 0

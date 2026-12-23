@@ -50,7 +50,7 @@ TWO = (passage("Money arrives in 5 days."), passage("Cards only."))
 async def run(
     model: AnswerModel, *found: Passage, question: str = "When?"
 ) -> tuple[list[str], Answer]:
-    answerer = Answerer(cast(Search, FakeSearch(*found)), model, passages=6)
+    answerer = Answerer(cast(Search, FakeSearch(*found)), model, None, passages=6)
     events = [e async for e in answerer.stream(question)]
     final = events.pop()
     assert isinstance(final, Answer)

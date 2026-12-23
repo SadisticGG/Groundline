@@ -1,0 +1,41 @@
+# What the assistant may do in the shop. A tool that is not listed here does
+# not exist for the model, whatever the MCP server offers.
+#
+# policy    auto: called at once. approve: an operator decides first.
+# subject   arguments that identify a request; a repeated one is not queued twice
+# preview   an auto tool whose result the operator sees next to the request
+# always    call it without arguments before the model starts. Models invent order numbers;
+#           one that has the real ones in front of it does not need to
+# messages  what the customer is told, by code, once the tool has done something or is waiting
+#           for approval. $names come from the tool's result. The model has no say in it
+
+[list_orders]
+policy = "auto"
+always = true
+
+[get_order]
+policy = "auto"
+
+[create_ticket]
+policy = "auto"
+
+[create_ticket.messages.en]
+done = "I have opened ticket $ticket_id for you. A colleague will read it and get back to you."
+
+[create_ticket.messages.ru]
+done = "Я создал заявку $ticket_id. Коллега прочитает её и ответит вам."
+
+[refund_order]
+policy = "approve"
+subject = ["order_id"]
+preview = "get_order"
+
+[refund_order.messages.en]
+queued = "I have passed your refund request to a colleague. Nothing has been paid out yet: they will check it, and you will get the answer here."
+done = "Your refund of $amount $currency for order $order_id has been approved and sent to your original payment method."
+rejected = "A colleague checked your refund request and could not approve it."
+
+[refund_order.messages.ru]
+queued = "Я передал запрос на возврат коллеге. Деньги пока не отправлены: он проверит заказ, и ответ придёт сюда."
+done = "Возврат $amount $currency за заказ $order_id одобрен и отправлен тем же способом, которым вы платили."
+rejected = "Коллега проверил запрос на возврат и не смог его одобрить."

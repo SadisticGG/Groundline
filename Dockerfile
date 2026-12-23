@@ -7,7 +7,7 @@ COPY src src
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.13-slim-bookworm
-RUN useradd --system --uid 10001 groundline
+RUN useradd --system --uid 10001 groundline && install -d -o groundline /data
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER groundline

@@ -118,11 +118,11 @@ def test_gates_catch_a_drop() -> None:
     q = Question(id="q", split="dev", kind="refuse", q="?")
     good = Result(q, [], Answer(answered=False, text=""), {m: True for m in GATES})
     bad = Result(q, [], Answer(answered=False, text=""), {m: m != "refused" for m in GATES})
-    tools = {"judge": (1, 1), "screener": (1, 1)}
-    assert below_gates([good], tools) == []
-    assert below_gates([good, bad], tools) == ["refused 50.0%"]
-    assert below_gates([good], tools | {"judge": (1, 2)}) == ["judge 50.0%"]
-    assert count([good])["dev"]["refused"] == (1, 1)
+    tools = {"verifier": (1, 1), "screener": (1, 1)}
+    assert below_gates([good], [], tools) == []
+    assert below_gates([good, bad], [], tools) == ["refused 50.0%"]
+    assert below_gates([good], [], tools | {"verifier": (1, 2)}) == ["verifier 50.0%"]
+    assert count([good], [])["dev"]["refused"] == (1, 1)
 
 
 @pytest.mark.parametrize(

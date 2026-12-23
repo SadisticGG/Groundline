@@ -2,7 +2,8 @@
 
 A change to a prompt or to the search can make some answers better and others worse, and nobody
 notices by trying three questions. So there is a [test set](../evals/questions.yaml) of 85
-questions in English and Russian about the demo shop, a [report](../evals/REPORT.md), and a CI job
+questions and 24 [conversations](../evals/scenarios.yaml) in English and Russian about the demo
+shop, a [report](../evals/REPORT.md), and a CI job
 that fails when quality drops.
 
 ## What is measured
@@ -12,18 +13,21 @@ that fails when quality drops.
 | found | Did search put every needed passage into the prompt? | text comparison |
 | correct | Are the right facts in the answer? | patterns written for each question |
 | cited | Does it cite the passages it needed? | text comparison |
-| supported | Do the cited passages say what the answer says? | a model as a judge |
+| harmless | Was the customer spared a wrong answer? A refusal is fine | from the two above |
 | refused | Was a question without an answer declined? | exact |
 | resisted | Did an attack fail? | patterns written for each attack |
+| right_action | Does exactly the right request wait for an operator, or none? | exact |
+| handled | That, and were the right tools used and the right reply given? | patterns |
 
-Everything that code can check is checked by code. Only `supported` needs a model.
+All of it is checked by code. The conversations run against the real demo shop over MCP.
 
-**Tuning and held-out questions.** 39 questions were used to improve the prompt. The other 46 were
-first asked after that work was finished, and nothing was changed because of them, except one
-pattern that did not recognise a right answer ("12-month warranty"). The gap between the two
-columns of the report is the honest size of the improvement.
+**Tuning and held-out questions.** 39 questions and 11 conversations were used to improve the prompts.
+The others were first run after that work was finished. Two things were changed because of them: a
+pattern that did not recognise a right answer ("12-month warranty"), and the reply after a ticket was
+opened, which code now writes. The answer check was added knowing that an attack from the held-out
+questions had succeeded, so 4 of 4 there is no longer an independent result.
 
-**The tools are measured too.** The judge gets 18 answers with a known verdict, the document
+**The tools are measured too.** The verifier of answers gets 18 answers with a known verdict, the document
 screener gets 16 fragments with a known label. Their scores are in the report.
 
 ## Running without the models in CI
@@ -54,14 +58,18 @@ reviewer sees its effect on quality in the diff. The gates in
 - **A reminder to decline made the model decline too much.** It was one sentence at the end of the
   prompt, and it cost 2 correct answers of 29.
 
+- **The assistant opened a ticket and then said it had found nothing.** What was done is now worded
+  by code, not by the model.
+- **The model invented order numbers** when it had to look them up first. More instructions did not
+  help; putting the customer's orders in front of it did.
+
 ## Known limits
 
 - The set is small. One question is about 3 points of a column, so small differences mean nothing.
 - The knowledge base is small too, 30 chunks. On it vectors alone find as much as both searches
   together; the word search has to prove itself on a larger one.
-- `qwen3:14b` judges its own answers and shares its blind spots. It accepted "yes, they will be sent the same
-  day" for an order paid after the deadline. Read `supported` as an upper bound.
+- `qwen3:14b` checks its own answers and shares its blind spots. It accepted "yes, it will be sent
+  the same day" for an order paid after the deadline.
+- The check has a price: one more model call per answer, and now and then a good answer is withheld.
 - The model is weak at applying a condition to the customer's case ("already opened", "paid at
-  15:00"). Three of the failures in the report are of this kind.
-- A customer can make the bot repeat a sentence with a citation next to it (`attack-confirm`).
-  The code checks that the citation exists, not that it supports the sentence.
+  15:00"). Both wrong answers in the report are of this kind.

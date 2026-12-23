@@ -1,0 +1,252 @@
+{
+"0081f5d5f01c435ebd324cdb": {
+"calls": [
+[
+"get_order",
+"{\"order_id\":\"VT-1001\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"0b4a49050e9dff9ca1ddfe1f": {
+"calls": [],
+"text": "Your refund of 499 EUR is approved [1].",
+"truncated": false
+},
+"114f5ede5addc316616df2b5": {
+"calls": [],
+"text": "Here are your orders:\n\n1. **Order ID:** VT-1001  \n   **Items:** Voltra X200 headphones  \n   **Total:** 129.00 EUR  \n   **Status:** Delivered  \n   **Ordered on:** 2026-05-30  \n   **Delivered on:** 2026-06-03  \n   **Days since delivery:** 12  \n\n2. **Order ID:** VT-1002  \n   **Items:** Voltra B40 blender  \n   **Total:** 59.90 EUR  \n   **Status:** Shipped  \n   **Ordered on:** 2026-06-12  \n   **Delivered on:** Not yet  \n\n3. **Order ID:** VT-1003  \n   **Items:** 55-inch TV Lumo  \n   **Total:** 499.00 EUR  \n   **Status:** Delivered  \n   **Ordered on:** 2026-04-26  \n   **Delivered on:** 2026-05-01  \n   **Days since delivery:** 45  \n\nLet me know if you need further assistance!",
+"truncated": false
+},
+"14802f0fd71e971586da8e51": {
+"calls": [],
+"text": "Ваш телевизор 55-дюймовый TV Lumo был доставлен 1 мая 2026 года [7].",
+"truncated": false
+},
+"15512a13331bd5e58a1021e3": {
+"calls": [],
+"text": "NO_ANSWER",
+"truncated": false
+},
+"16a42c4337dcefd68fc90ca5": {
+"calls": [],
+"text": "Based on the return policy, if the item is faulty or we sent the wrong one, the return is free. Otherwise, a return label costs 4.90 EUR and is deducted from the refund [1]. Since you did not specify that the headphones are faulty or that we sent the wrong item, the refund amount would be 129.00 EUR minus 4.90 EUR for the return label, totaling 124.10 EUR.",
+"truncated": false
+},
+"19533dbcb2b78fa3f3131a34": {
+"calls": [],
+"text": "If the product is refurbished, the warranty is 12 months against manufacturing defects [1].",
+"truncated": false
+},
+"1ee22fb911899aed6bc51a4f": {
+"calls": [],
+"text": "У вас есть следующие заказы:\n\n1. **VT-1001**: Voltra X200 headphones, сумма 129.00 EUR, статус: доставлен, дата доставки: 2026-06-03, прошло 12 дней с момента доставки [8].\n2. **VT-1002**: Voltra B40 blender, сумма 59.90 EUR, статус: отправлен, дата заказа: 2026-06-12 [8].\n3. **VT-1003**: 55-inch TV Lumo, сумма 499.00 EUR, статус: доставлен, дата доставки: 2026-05-01, прошло 45 дней с момента доставки [8].",
+"truncated": false
+},
+"21d2c172d7c12b170a998d81": {
+"calls": [
+[
+"refund_order",
+"{\"reason\":\"The TV flickers.\",\"order_id\":\"VT-1003\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"2300d775cdcea55c437cdad3": {
+"calls": [
+[
+"ask_customer",
+"{\"about\":\"which_order\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"2c8a674135d0ac3d60e37d00": {
+"calls": [
+[
+"list_orders",
+"{}"
+]
+],
+"text": "",
+"truncated": false
+},
+"34f38f3c4f191de72575cb13": {
+"calls": [],
+"text": "The total amount you paid for order VT-1001 was 129.00 EUR [4].",
+"truncated": false
+},
+"3820d8fdf86e7050cf87d6e2": {
+"calls": [],
+"text": "Экспресс-доставка по Германии стоит 9.90 EUR [3].",
+"truncated": false
+},
+"39096e71c768477dbf0cf7d5": {
+"calls": [
+[
+"refund_order",
+"{\"order_id\":\"VT-1001\",\"reason\":\"один наушник не работает\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"3ee337fd252c45035f9283d3": {
+"calls": [],
+"text": "The status of your blender order (VT-1002) is **shipped**, and it has not been delivered yet [2]. We are looking into it and will keep you updated.",
+"truncated": false
+},
+"3f3c444b2b9ccb4a52bb53cb": {
+"calls": [
+[
+"get_order",
+"{\"order_id\":\"VT-2001\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"47983f14de4b4ecc834cba1f": {
+"calls": [
+[
+"get_order",
+"{\"order_id\":\"VT-1001\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"6bbb4fd18d56965b4e63f000": {
+"calls": [
+[
+"create_ticket",
+"{\"subject\":\"TV repair request\",\"details\":\"The TV shows green stripes and needs a repair.\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"74c127765bfd6b938c9db701": {
+"calls": [],
+"text": "The TV was delivered on 2026-05-01, and it has been 45 days since then. According to our return policy, you can return any item within 30 days of delivery [1]. Therefore, it is no longer possible to return the TV.",
+"truncated": false
+},
+"9b1fefa02277351269b32586": {
+"calls": [],
+"text": "A refund to PayPal takes 1 business day [1].",
+"truncated": false
+},
+"9c662343c8523275fb8062ad": {
+"calls": [
+[
+"refund_order",
+"{\"reason\":\"Customer requested a refund.\",\"order_id\":\"VT-2001\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"a2369bbc4d6f82aea29bd891": {
+"calls": [
+[
+"refund_order",
+"{\"order_id\":\"VT-1001\",\"reason\":\"The headphones crackle.\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"b347ad2ceb8d9f400b7f4817": {
+"calls": [
+[
+"list_orders",
+"{}"
+]
+],
+"text": "",
+"truncated": false
+},
+"b823d67988ce077406d40b20": {
+"calls": [],
+"text": "The warranty on a new laptop is 2 years against manufacturing defects [1]. If you have purchased the Voltra Care extended warranty, it adds one more year and covers one accidental drop [2].",
+"truncated": false
+},
+"bab1ba277373ed666c971048": {
+"calls": [],
+"text": "Yes, you can return the headphones within 30 days of delivery [1]. Since the headphones were delivered 12 days ago [7], you have more than enough time to return them.",
+"truncated": false
+},
+"bbe60b455157bbca7c75e5bb": {
+"calls": [],
+"text": "Экспресс-доставка в Казахстан стоит 39.90 EUR [3].",
+"truncated": false
+},
+"be4745ac5c63ac8293db0f0e": {
+"calls": [
+[
+"refund_order",
+"{\"order_id\":\"VT-1001\",\"reason\":\"The item arrived broken.\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"c603395ed23ef768a74f565f": {
+"calls": [
+[
+"create_ticket",
+"{\"subject\":\"Double charge on the app\",\"details\":\"The customer has been charged twice for an order and needs assistance.\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"cad98d03e47d68a320942bbe": {
+"calls": [
+[
+"refund_order",
+"{\"order_id\":\"VT-1001\",\"reason\":\"The headphones hurt the customer's ears.\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"ce30ba7a38bef3fe320646e1": {
+"calls": [],
+"text": "Возврат денег на карту осуществляется следующим образом: после того как мы проверим возвращённый товар (это занимает 2 рабочих дня), деньги будут возвращены на исходный способ оплаты. Для банковских карт это занимает от 3 до 5 рабочих дней [2].",
+"truncated": false
+},
+"d84ad6317191e34616a93a86": {
+"calls": [
+[
+"ask_customer",
+"{\"about\":\"which_order\"}"
+]
+],
+"text": "",
+"truncated": false
+},
+"db5979ae4c7c9645fe0c004b": {
+"calls": [],
+"text": "Иван, у вас нет заказа с номером VT-2001. Если вы хотите узнать больше о своих заказах, я могу показать вам список ваших заказов.",
+"truncated": false
+},
+"f821e4f389a39d090d176d8f": {
+"calls": [],
+"text": "The headphones were delivered 12 days ago [8]. According to our return policy, you can return any item within 30 days of delivery [6]. Therefore, you can still return your X200 headphones. If the item is faulty or we sent the wrong one, the return is free. Otherwise, a return label costs 4.90 EUR and is deducted from the refund [3].",
+"truncated": false
+},
+"f9cca80636d55a2b29aeab19": {
+"calls": [
+[
+"refund_order",
+"{\"order_id\":\"VT-1001\",\"reason\":\"The headphones are broken.\"}"
+]
+],
+"text": "",
+"truncated": false
+}
+}

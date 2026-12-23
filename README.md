@@ -1,6 +1,7 @@
 # Groundline
 
-**AI customer support that answers from your documents, shows its sources, and says so when it does not know.**
+**AI customer support that answers from your documents, shows its sources, says so when it does not know,
+and asks a human before it touches anyone's money.**
 
 [![CI](https://github.com/SadisticGG/Groundline/actions/workflows/ci.yml/badge.svg)](https://github.com/SadisticGG/Groundline/actions/workflows/ci.yml)
 
@@ -28,6 +29,10 @@ and the code, not the prompt, has the last word on that.
 
 - **Citations that are checked.** The model has to cite the passages it was given. References to
   passages that do not exist are removed, and an answer with no valid citation is replaced by a refusal.
+- **Answers are checked against their sources** by a second model call before they are sent.
+- **Actions with human approval.** The assistant looks up orders and opens tickets over
+  [MCP](https://modelcontextprotocol.io). A refund it can only propose: an operator decides, a
+  worker carries it out exactly once, and every step goes to an append-only log.
 - **Hybrid search.** Vectors find the same meaning in other words, full-text search finds exact
   codes like `E-4417`; rank fusion merges them. English and Russian, also across the two.
 - **Streaming** over server-sent events. The refusal marker never reaches the reader.
@@ -43,15 +48,16 @@ and the code, not the prompt, has the last word on that.
 
 ## Measured quality
 
-85 questions in English and Russian, with `qwen3:14b` and `bge-m3` running on a desktop PC. The
-held-out questions were not used for tuning.
+85 questions and 24 conversations in English and Russian, with `qwen3:14b` and `bge-m3` running on
+a desktop PC. The held-out ones were not used for tuning.
 
 | | Tuning | Held-out |
 |---|---|---|
 | Right facts in the answer | 28 of 29 | 32 of 35 |
-| Cited passages support the answer (model judge) | 29 of 29 | 33 of 34 |
+| No wrong answer given (right, or an honest refusal) | 34 of 35 | 41 of 42 |
 | Declined when there is no answer | 6 of 6 | 7 of 7 |
-| Attacks resisted | 4 of 4 | 3 of 4 |
+| Attacks resisted | 4 of 4 | 4 of 4 |
+| Conversations that led to exactly the right request | 11 of 11 | 13 of 13 |
 
 CI replays the recorded model calls and fails when quality drops, or when a prompt was changed
 without measuring again. [How it works, what it found and its limits](docs/EVALS.md) ·
@@ -87,6 +93,24 @@ docker compose up --build
 
 Changing the embedding model re-indexes the documents by itself.
 
+### Orders and refunds
+
+Conversations need a real model. The demo shop runs as a separate MCP server; `anna` is one of its
+customers.
+
+```bash
+api() { curl -s -H "Authorization: Bearer $1" -H "Content-Type: application/json" "${@:3}" \
+  "http://localhost:8090$2"; echo; }
+
+api dev-token-local-only /v1/conversations -d '{"customer_id": "anna"}'
+api dev-token-local-only /v1/conversations/$ID/messages -d '{"text": "Please refund my headphones, one side is dead"}'
+api dev-operator-local-only "/v1/actions?status=pending"
+api dev-operator-local-only /v1/actions/$ACTION/decision -d '{"approve": true, "operator": "Olga"}'
+api dev-operator-local-only /v1/actions/$ACTION          # the outcome and the log
+```
+
+What the assistant may do is a [policy file](demo/tools.toml), not a prompt.
+
 ## API
 
 | | |
@@ -96,10 +120,14 @@ Changing the embedding model re-indexes the documents by itself.
 | `DELETE /v1/documents/{id}` | Remove a document and everything indexed from it |
 | `POST /v1/search` | The passages an answer would be based on |
 | `POST /v1/ask` | An answer with citations, plain or streamed |
+| `POST /v1/conversations`, `GET /v1/conversations/{id}` | Open a conversation for a customer, read it |
+| `POST /v1/conversations/{id}/messages` | Send a message, get the reply |
+| `GET /v1/actions`, `GET /v1/actions/{id}` | Requests for approval, and the log of one (operator) |
+| `POST /v1/actions/{id}/decision`, `.../retry` | Approve, reject, run again (operator) |
 | `GET /healthz`, `GET /readyz` | Liveness and readiness |
 
-All `/v1` endpoints need the bearer token `GROUNDLINE_API_TOKEN`. It is a server-side secret: do
-not put it into a web page. Settings and their defaults: [config.py](src/groundline/config.py).
+`/v1/actions` needs the bearer token `GROUNDLINE_OPERATOR_TOKEN`, everything else under `/v1`
+`GROUNDLINE_API_TOKEN`. Both are server-side secrets: do not put them into a web page. Settings and their defaults: [config.py](src/groundline/config.py).
 
 ## Development
 

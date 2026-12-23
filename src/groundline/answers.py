@@ -1,8 +1,8 @@
 """Answers a question from the documents, or honestly declines to.
 
 The model is asked to cite, but not trusted to: a citation counts only if it
-points to a passage the model was given, and an answer without a single valid
-citation is replaced by a refusal.
+points to a passage the model was given, an answer without a single valid
+citation is replaced by a refusal, and so is one that its sources do not support.
 """
 
 import re
@@ -15,8 +15,11 @@ from pydantic import BaseModel
 
 from groundline.models import NO_ANSWER, AnswerModel, Finish
 from groundline.search import Passage, Search
+from groundline.verification import Verifier
 
-type Reason = Literal["no_sources", "model_declined", "no_citations"]
+type Reason = Literal[
+    "no_sources", "model_declined", "no_citations", "unsupported", "too_many_steps"
+]
 
 _REFUSAL_EN = "I could not find an answer to this in our documentation."
 _REFUSAL_RU = "Я не нашёл ответа на этот вопрос в нашей документации."
@@ -26,7 +29,9 @@ class Citation(BaseModel):
     """`number` is what the text refers to as [number]."""
 
     number: int
-    document_id: UUID
+    kind: Literal["document", "tool"] = "document"
+    # None for the result of a tool; `document` is then the tool's name.
+    document_id: UUID | None
     document: str
     title: str
     heading: str
@@ -84,9 +89,12 @@ class CitationFilter:
 
 
 class Answerer:
-    def __init__(self, search: Search, model: AnswerModel, *, passages: int) -> None:
+    def __init__(
+        self, search: Search, model: AnswerModel, verifier: Verifier | None, *, passages: int
+    ) -> None:
         self._search = search
         self._model = model
+        self._verifier = verifier
         self._passages = passages
 
     async def stream(self, question: str) -> AsyncGenerator[Delta | Answer]:
@@ -97,7 +105,7 @@ class Answerer:
         """
         passages = await self._search.find(question, self._passages)
         if not passages:  # nothing to answer from, so do not pay for a model
-            yield _refuse(question, "no_sources")
+            yield refuse(question, "no_sources")
             return
 
         citations = CitationFilter(len(passages))
@@ -124,23 +132,9 @@ class Answerer:
         tail = citations.finish()
         if tail and started:
             yield Delta(text=tail)
-        text = (text + tail).strip()
-
-        reason: Reason | None = None
-        if not text or NO_ANSWER in raw:
-            reason = "model_declined"
-        elif not citations.used:
-            reason = "no_citations"
-        if reason:
-            yield _refuse(question, reason, finish)
-            return
-        yield Answer(
-            answered=True,
-            text=text,
-            citations=[_cite(n, passages[n - 1]) for n in sorted(citations.used)],
-            truncated=finish.truncated,
-            input_tokens=finish.input_tokens,
-            output_tokens=finish.output_tokens,
+        sources = [cite(n, p) for n, p in enumerate(passages, start=1)]
+        yield await judge(
+            question, text + tail, raw, citations.used, sources, finish, self._verifier
         )
 
     async def answer(self, question: str) -> Answer:
@@ -151,18 +145,55 @@ class Answerer:
         raise RuntimeError("the stream ended without an answer")
 
 
-def _refuse(question: str, reason: Reason, finish: Finish | None = None) -> Answer:
+async def judge(
+    question: str,
+    text: str,
+    raw: str,
+    used: set[int],
+    sources: list[Citation],
+    finish: Finish,
+    verifier: Verifier | None,
+) -> Answer:
+    """The last word on a finished text: an answer with its citations, or a refusal."""
+    text = text.strip()
+    citations = [s for s in sources if s.number in used]
+    reason: Reason | None = None
+    if not text or NO_ANSWER in raw:
+        reason = "model_declined"
+    elif not citations:
+        reason = "no_citations"
+    elif verifier and not await verifier.supports(
+        question, text, [f"{c.title} › {c.heading}\n{c.quote}" for c in citations]
+    ):
+        reason = "unsupported"
+    if reason:
+        return refuse(question, reason, finish)
+    return Answer(
+        answered=True,
+        text=text,
+        citations=citations,
+        truncated=finish.truncated,
+        input_tokens=finish.input_tokens,
+        output_tokens=finish.output_tokens,
+    )
+
+
+def is_russian(text: str) -> bool:
+    return re.search(r"[а-яё]", text, re.IGNORECASE) is not None
+
+
+def refuse(question: str, reason: Reason, finish: Finish | None = None) -> Answer:
     finish = finish or Finish()
     return Answer(
         answered=False,
-        text=_REFUSAL_RU if re.search(r"[а-яё]", question, re.IGNORECASE) else _REFUSAL_EN,
+        text=_REFUSAL_RU if is_russian(question) else _REFUSAL_EN,
         reason=reason,
         input_tokens=finish.input_tokens,
         output_tokens=finish.output_tokens,
     )
 
 
-def _cite(number: int, p: Passage) -> Citation:
+def cite(number: int, p: Passage) -> Citation:
     return Citation(
         number=number,
         document_id=p.document_id,

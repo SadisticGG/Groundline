@@ -7,7 +7,9 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi",
+    "jsonschema",
     "markdown-it-py",
+    "mcp",
     "openai",
     "psycopg[binary,pool]",
     "pydantic-settings",
@@ -26,6 +28,7 @@ dev = [
     "pytest-xdist",
     "pyyaml",
     "ruff",
+    "types-jsonschema",
     "types-pyyaml",
 ]
 
@@ -47,13 +50,14 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S"]
 "evals/**" = ["S106"]
+"demo/**" = ["S104"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.File"]
 
 [tool.mypy]
 strict = true
-packages = ["groundline", "evals"]
+packages = ["groundline", "evals", "demo"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
