@@ -5,15 +5,16 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from openai import OpenAIError
-from pydantic import SecretStr
 
-from groundline.api import create_app, create_services
+from groundline.api import create_app
 from groundline.config import Settings
 from groundline.db import Pool
 from groundline.embeddings import OfflineEmbedder
 from groundline.models import AnswerModel, Finish, OfflineModel
 from groundline.search import Passage
+from groundline.services import create_services
 from groundline.worker import Worker
+from tests.service import CONSOLE
 
 RETURNS = b"# Returns\n\nYou can return an item within 30 days."
 
@@ -85,7 +86,6 @@ async def test_upload_ask_delete(client: httpx.AsyncClient, worker: Worker) -> N
 async def test_every_v1_endpoint_needs_the_token(
     settings: Settings, pool: Pool, headers: dict[str, str]
 ) -> None:
-    settings = settings.model_copy(update={"operator_token": SecretStr("operator-token-0123")})
     app = app_with(settings, pool, OfflineModel())
     calls = [
         (method, path.replace("{id}", "00000000-0000-0000-0000-000000000000"))
@@ -93,8 +93,15 @@ async def test_every_v1_endpoint_needs_the_token(
         if path.startswith("/v1")
         for method in item
     ]
-    assert len(calls) == 13
-    async with connect(app, headers) as c:
+    assert len(calls) == 26
+    # Signing in, signing out and visitors: see test_channels.py.
+    for public in (
+        ("post", "/v1/console/session"),
+        ("delete", "/v1/console/session"),
+        ("post", "/v1/widget/conversations"),
+    ):
+        calls.remove(public)
+    async with connect(app, headers | CONSOLE) as c:
         for method, path in calls:
             assert (await c.request(method, path)).status_code == 401, (method, path)
 

@@ -111,13 +111,17 @@ class Actions:
                     return existing, False
             # The open request was closed between the two statements: try again.
 
-    async def browse(self, status: Status | None, limit: int) -> list[Action]:
+    async def browse(
+        self, status: Status | None, limit: int, *, conversation_id: UUID | None = None
+    ) -> list[Action]:
         async with self._pool.connection() as conn:
             cur = conn.cursor(row_factory=class_row(Action))
             await cur.execute(
-                f"SELECT {_COLUMNS} FROM actions WHERE %(status)s::text IS NULL"  # noqa: S608
-                " OR status = %(status)s ORDER BY created_at, id LIMIT %(limit)s",
-                {"status": status, "limit": limit},
+                f"SELECT {_COLUMNS} FROM actions"  # noqa: S608
+                " WHERE (%(status)s::text IS NULL OR status = %(status)s)"
+                " AND (%(conversation)s::uuid IS NULL OR conversation_id = %(conversation)s)"
+                " ORDER BY created_at, id LIMIT %(limit)s",
+                {"status": status, "conversation": conversation_id, "limit": limit},
             )
             return await cur.fetchall()
 

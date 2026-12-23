@@ -8,3 +8,5 @@ docs
 demo/knowledge
 .env*
 evals
+web/node_modules
+web/dist

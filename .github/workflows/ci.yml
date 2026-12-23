@@ -41,6 +41,20 @@ jobs:
       - name: Answer quality (replays recorded model calls)
         run: uv run python -m evals --check
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: npm install --global pnpm@10.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm audit --prod
+
   vulnerabilities:
     # Known vulnerabilities in the packages that ship in the image.
     runs-on: ubuntu-latest
@@ -64,6 +78,23 @@ jobs:
               -d '{"question": "How do I reset the headphones?"}' || true)
             if echo "$answer" | grep -q '"answered":true'; then echo "$answer"; exit 0; fi
             sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Chat as a visitor of the website
+        run: |
+          curl -sf http://localhost:8091/ | grep -q widget.js
+          curl -sf http://localhost:8090/widget.js -o /dev/null
+          curl -sf http://localhost:8090/console/ | grep -q root
+          widget=http://localhost:8090/v1/widget
+          token=$(curl -sf -X POST $widget/conversations | jq -r .token)
+          curl -sf $widget/messages -H "Authorization: Bearer $token" \
+            -H 'Content-Type: application/json' \
+            -d '{"text": "How do I reset the headphones?", "key": "1"}'
+          for _ in $(seq 30); do
+            talk=$(curl -sf $widget/conversation -H "Authorization: Bearer $token")
+            if echo "$talk" | jq -e '.messages[1].sources[0]'; then exit 0; fi
+            sleep 1
           done
           docker compose logs
           exit 1

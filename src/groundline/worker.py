@@ -1,4 +1,4 @@
-"""Indexes queued documents: extract, chunk, embed, store."""
+"""The background process: indexes documents, answers customers, carries out actions."""
 
 import asyncio
 import contextlib
@@ -7,7 +7,7 @@ import signal
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
-from groundline.actions import ActionRunner, Actions
+from groundline.actions import ActionRunner
 from groundline.chunking import chunk
 from groundline.config import Settings
 from groundline.db import create_pool, migrate
@@ -15,12 +15,12 @@ from groundline.documents import MAX_ATTEMPTS, Documents, Job
 from groundline.embeddings import Embedder, create_embedder
 from groundline.extract import ExtractError, extract_isolated
 from groundline.screening import Screener, create_screener
+from groundline.services import services_from
 from groundline.tools import create_toolbox
 
 log = logging.getLogger("groundline.worker")
 
 MAX_CHUNKS = 5000
-_IDLE = 1.0
 
 
 class Worker:
@@ -84,7 +84,9 @@ class Worker:
         await poll(self.run_once, stop)
 
 
-async def poll(step: Callable[[], Awaitable[bool]], stop: asyncio.Event) -> None:
+async def poll(
+    step: Callable[[], Awaitable[bool]], stop: asyncio.Event, *, idle: float = 1
+) -> None:
     """Call `step` until told to stop, with a pause whenever it finds nothing to do."""
     while not stop.is_set():
         try:
@@ -94,7 +96,7 @@ async def poll(step: Callable[[], Awaitable[bool]], stop: asyncio.Event) -> None
             busy = False
         if not busy:
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), _IDLE)
+                await asyncio.wait_for(stop.wait(), idle)
 
 
 async def _main() -> None:
@@ -105,14 +107,21 @@ async def _main() -> None:
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
-    async with create_pool(settings.database_url.get_secret_value(), max_size=4) as pool:
+    async with create_pool(
+        settings.database_url.get_secret_value(), max_size=4 + settings.responders
+    ) as pool:
         await migrate(pool)
         worker = Worker(
             Documents(pool), create_embedder(settings), create_screener(settings), settings
         )
-        loops = [worker.run(stop)]
-        if toolbox := create_toolbox(settings):  # apart: indexing must not delay a refund
-            loops.append(poll(ActionRunner(Actions(pool), toolbox).run_once, stop))
+        # Apart from each other: indexing must not delay a reply or a refund.
+        services = services_from(settings, pool)
+        loops = [worker.run(stop), poll(services.limits.sweep_once, stop, idle=60)]
+        loops += [
+            poll(services.responder.run_once, stop, idle=0.3) for _ in range(settings.responders)
+        ]
+        if toolbox := create_toolbox(settings):
+            loops.append(poll(ActionRunner(services.actions, toolbox).run_once, stop))
         await asyncio.gather(*loops)
 
 

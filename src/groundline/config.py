@@ -13,11 +13,19 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr
-    # The one bearer token that guards every /v1 endpoint.
+    # For your own backend: everything under /v1 but the widget and the console.
     api_token: SecretStr = Field(min_length=16)
-    # Guards the endpoints that approve actions. It must be another secret: the
-    # widget's backend knows api_token and must not be able to approve refunds.
-    operator_token: SecretStr | None = Field(default=None, min_length=16)
+    # Sites that may show the widget, separated by commas. Empty: visitors
+    # cannot open conversations themselves.
+    widget_origins: str = ""
+    # The built console and widget; see web/.
+    web_dir: Path | None = None
+    # Only for trying it out over plain HTTP.
+    insecure_cookies: bool = False
+    telegram_token: SecretStr = SecretStr("")
+    telegram_url: str = "https://api.telegram.org"
+    # Conversations answered at the same time.
+    responders: int = Field(default=2, gt=0, le=50)
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
 
     # "offline" needs no key and no network: hashed embeddings and extractive
@@ -62,12 +70,4 @@ class Settings(BaseSettings):
             ):
                 name = f"GROUNDLINE_{kind.upper()}_API_KEY"
                 raise ValueError(f"{name} is required when {kind}_provider is openai")
-        return self
-
-    @model_validator(mode="after")
-    def _operator_is_separate(self) -> Self:
-        if self.mcp_url and self.operator_token is None:
-            raise ValueError("GROUNDLINE_OPERATOR_TOKEN is required with GROUNDLINE_MCP_URL")
-        if self.operator_token == self.api_token:
-            raise ValueError("GROUNDLINE_OPERATOR_TOKEN must differ from GROUNDLINE_API_TOKEN")
         return self

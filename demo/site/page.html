@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Voltra X200</title>
+    <style>
+      :root { font: 17px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; color: #1a211f; background: #dfe6e3; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; }
+      header, footer { display: flex; align-items: center; gap: 20px; padding: 18px 5vw; }
+      header strong { font-size: 22px; letter-spacing: -.02em; margin-right: auto; }
+      header a { color: inherit; }
+      form { margin: 0; }
+      button { font: inherit; padding: 7px 16px; border: 1.5px solid #1d5c4d; border-radius: 9px; background: none; color: #1d5c4d; cursor: pointer; }
+      main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5vw; align-items: center; padding: 3vh 5vw 8vh; }
+      svg { width: min(100%, 460px); justify-self: center; }
+      h1 { font-size: clamp(38px, 6vw, 72px); line-height: 1; letter-spacing: -.035em; margin: 0 0 18px; }
+      p { max-width: 46ch; margin: 0 0 14px; }
+      .price { font-size: 28px; font-weight: 650; margin-top: 26px; }
+      footer { color: #4d5a56; font-size: 15px; }
+      @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } svg { width: 62%; order: -1; } footer { padding-right: 96px; } }
+    </style>
+  </head>
+  <body>
+    <header><strong>Voltra</strong>{{account}}</header>
+    <main>
+      <div>
+        <h1>Наушники Voltra X200</h1>
+        <p>Полноразмерные беспроводные наушники с шумоподавлением. Складываются и помещаются в сумку.</p>
+        <p>Есть вопрос о доставке, возврате или сбросе настроек? Спросите в чате справа внизу.</p>
+        <p class="price">129 €</p>
+      </div>
+      <svg viewBox="0 0 400 400" role="img" aria-label="Наушники">
+        <path d="M72 246V200a128 128 0 0 1 256 0v46" fill="none" stroke="#24302c" stroke-width="24" stroke-linecap="round" />
+        <path d="M96 190a104 104 0 0 1 208 0" fill="none" stroke="#6f827b" stroke-width="8" stroke-linecap="round" />
+        <rect x="42" y="214" width="66" height="128" rx="33" fill="#1d5c4d" />
+        <rect x="292" y="214" width="66" height="128" rx="33" fill="#1d5c4d" />
+        <rect x="100" y="224" width="28" height="108" rx="14" fill="#24302c" />
+        <rect x="272" y="224" width="28" height="108" rx="14" fill="#24302c" />
+      </svg>
+    </main>
+    <footer>Voltra — вымышленный магазин для демонстрации Groundline.</footer>
+    <script src="{{groundline}}/widget.js" data-session="/support-session" defer></script>
+  </body>
+</html>
