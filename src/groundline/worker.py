@@ -12,6 +12,7 @@ from groundline.db import create_pool, migrate
 from groundline.documents import MAX_ATTEMPTS, Documents, Job
 from groundline.embeddings import Embedder, create_embedder
 from groundline.extract import ExtractError, extract_isolated
+from groundline.screening import Screener, create_screener
 
 log = logging.getLogger("groundline.worker")
 
@@ -20,9 +21,12 @@ _IDLE = 1.0
 
 
 class Worker:
-    def __init__(self, documents: Documents, embedder: Embedder, settings: Settings) -> None:
+    def __init__(
+        self, documents: Documents, embedder: Embedder, screener: Screener, settings: Settings
+    ) -> None:
         self._documents = documents
         self._embedder = embedder
+        self._screener = screener
         self._settings = settings
 
     async def run_once(self) -> bool:
@@ -60,8 +64,11 @@ class Worker:
         vectors = await self._embedder.embed(
             [f"{extracted.title}\n{c.heading}\n{c.content}" for c in chunks]
         )
+        quarantined = await self._screener.suspicious([f"{c.heading}\n{c.content}" for c in chunks])
+        if any(quarantined):
+            log.warning("document %s: %d chunks quarantined", job.id, sum(quarantined))
         if await self._documents.complete(
-            job, extracted.title, chunks, vectors, self._embedder.model
+            job, extracted.title, chunks, vectors, quarantined, self._embedder.model
         ):
             log.info("document %s indexed: %d chunks", job.id, len(chunks))
         else:
@@ -92,7 +99,10 @@ async def _main() -> None:
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
     async with create_pool(settings.database_url.get_secret_value(), max_size=2) as pool:
         await migrate(pool)
-        await Worker(Documents(pool), create_embedder(settings), settings).run(stop)
+        worker = Worker(
+            Documents(pool), create_embedder(settings), create_screener(settings), settings
+        )
+        await worker.run(stop)
 
 
 if __name__ == "__main__":

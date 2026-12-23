@@ -38,6 +38,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
       - run: uv run pytest
+      - name: Answer quality (replays recorded model calls)
+        run: uv run python -m evals --check
 
   vulnerabilities:
     # Known vulnerabilities in the packages that ship in the image.

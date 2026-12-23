@@ -10,6 +10,7 @@ So the best third of each list always gets a place.
 """
 
 import logging
+from typing import Literal
 from uuid import UUID
 
 from psycopg.rows import class_row
@@ -19,6 +20,8 @@ from groundline.db import Pool
 from groundline.embeddings import Embedder
 
 log = logging.getLogger("groundline.search")
+
+type Mode = Literal["hybrid", "vectors", "words"]
 
 _SQL = """
 WITH q AS (
@@ -30,7 +33,10 @@ semantic AS (
     SELECT id, similarity, row_number() OVER (ORDER BY similarity DESC, id) AS rank
     FROM (
         SELECT id, 1 - (embedding <=> %(vector)s::vector) AS similarity
-        FROM (SELECT id, embedding FROM chunks WHERE embedding_model = %(model)s OFFSET 0) c
+        FROM (
+            SELECT id, embedding FROM chunks
+            WHERE embedding_model = %(model)s AND NOT quarantined OFFSET 0
+        ) c
         WHERE %(vector)s::text IS NOT NULL
         ORDER BY similarity DESC, id
         LIMIT %(candidates)s
@@ -42,7 +48,7 @@ lexical AS (
     FROM (
         SELECT c.id, ts_rank_cd(c.tsv, q.words) AS score
         FROM chunks c, q
-        WHERE c.tsv @@ q.words
+        WHERE c.tsv @@ q.words AND NOT c.quarantined
         ORDER BY score DESC, c.id
         LIMIT %(candidates)s
     ) best
@@ -81,19 +87,21 @@ class Search:
         self._candidates = candidates
         self._min_similarity = min_similarity
 
-    async def find(self, query: str, limit: int) -> list[Passage]:
+    async def find(self, query: str, limit: int, *, mode: Mode = "hybrid") -> list[Passage]:
+        """`mode` turns one of the two searches off, to measure what each is worth."""
+        vector: list[float] | None = None
         try:
-            [vector] = await self._embedder.embed([query])
+            if mode != "words":
+                [vector] = await self._embedder.embed([query])
         except Exception:
             # Word search alone is worse, but far better than no support at all.
             log.exception("embedding failed, using word search only")
-            vector = None
         async with self._pool.connection() as conn:
             cur = conn.cursor(row_factory=class_row(Passage))
             await cur.execute(
                 _SQL,
                 {
-                    "query": query,
+                    "query": "" if mode == "vectors" else query,
                     "vector": None if vector is None else str(vector),
                     "model": self._embedder.model,
                     "candidates": self._candidates,

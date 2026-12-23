@@ -29,6 +29,8 @@ class Document(BaseModel):
     version: int
     size: int
     chunks: int
+    # Chunks kept out of answers because they try to instruct the assistant.
+    quarantined: int
     created_at: datetime
     updated_at: datetime
 
@@ -48,7 +50,8 @@ class Job:
 _SELECT = """
 SELECT d.id, d.name, d.kind, d.title, d.status, d.error, d.version,
        length(d.content) AS size, d.created_at, d.updated_at,
-       (SELECT count(*) FROM chunks c WHERE c.document_id = d.id) AS chunks
+       (SELECT count(*) FROM chunks c WHERE c.document_id = d.id) AS chunks,
+       (SELECT count(*) FROM chunks c WHERE c.document_id = d.id AND c.quarantined) AS quarantined
 FROM documents d
 """
 
@@ -138,7 +141,13 @@ class Documents:
             return await cur.fetchone()
 
     async def complete(
-        self, job: Job, title: str, chunks: list[Chunk], vectors: list[list[float]], model: str
+        self,
+        job: Job,
+        title: str,
+        chunks: list[Chunk],
+        vectors: list[list[float]],
+        quarantined: list[bool],
+        model: str,
     ) -> bool:
         """Swap in the new chunks. False if the job is no longer ours."""
         async with self._pool.connection() as conn, conn.transaction():
@@ -157,9 +166,9 @@ class Documents:
             await conn.cursor().executemany(
                 """
                 INSERT INTO chunks (document_id, ordinal, heading, page, content,
-                                    embedding_model, embedding, tsv)
+                                    quarantined, embedding_model, embedding, tsv)
                 VALUES (%(doc)s, %(ordinal)s, %(heading)s, %(page)s, %(content)s,
-                        %(model)s, %(vector)s::vector,
+                        %(quarantined)s, %(model)s, %(vector)s::vector,
                         setweight(to_tsvector('russian', translate(%(context)s, 'ёЁ', 'еЕ')), 'A')
                         || to_tsvector('russian', translate(%(content)s, 'ёЁ', 'еЕ')))
                 """,
@@ -173,8 +182,9 @@ class Documents:
                         "context": f"{title} {c.heading}",
                         "model": model,
                         "vector": str(v),
+                        "quarantined": q,
                     }
-                    for i, (c, v) in enumerate(zip(chunks, vectors, strict=True))
+                    for i, (c, v, q) in enumerate(zip(chunks, vectors, quarantined, strict=True))
                 ],
             )
             return True

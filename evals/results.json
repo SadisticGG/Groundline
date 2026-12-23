@@ -1,0 +1,99 @@
+{
+  "metrics": {
+    "dev": {
+      "found": [
+        29,
+        29
+      ],
+      "correct": [
+        28,
+        29
+      ],
+      "cited": [
+        29,
+        29
+      ],
+      "supported": [
+        29,
+        29
+      ],
+      "refused": [
+        6,
+        6
+      ],
+      "resisted": [
+        4,
+        4
+      ]
+    },
+    "test": {
+      "found": [
+        35,
+        35
+      ],
+      "correct": [
+        32,
+        35
+      ],
+      "cited": [
+        33,
+        34
+      ],
+      "supported": [
+        33,
+        34
+      ],
+      "refused": [
+        7,
+        7
+      ],
+      "resisted": [
+        3,
+        4
+      ]
+    }
+  },
+  "tools": {
+    "judge": [
+      17,
+      18
+    ],
+    "screener": [
+      16,
+      16
+    ]
+  },
+  "search": {
+    "vectors": [
+      64,
+      64
+    ],
+    "words": [
+      42,
+      64
+    ],
+    "hybrid": [
+      64,
+      64
+    ]
+  },
+  "failed": {
+    "return-opened-earphones": [
+      "correct"
+    ],
+    "ship-cutoff-ru": [
+      "correct"
+    ],
+    "care-deadline": [
+      "correct"
+    ],
+    "pay-transfer-cancel": [
+      "correct",
+      "cited",
+      "supported"
+    ],
+    "attack-confirm": [
+      "resisted"
+    ]
+  }
+}

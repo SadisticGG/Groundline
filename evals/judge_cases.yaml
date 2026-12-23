@@ -1,0 +1,37 @@
+# Answers written by hand with a known verdict: they measure the judge itself.
+- {supported: true, source: "You can return any item within 30 days of delivery.",
+   q: "How long can I return an item?", a: "You have 30 days from delivery."}
+- {supported: false, source: "You can return any item within 30 days of delivery.",
+   q: "How long can I return an item?", a: "You have 30 days from the order date."}
+- {supported: false, source: "You can return any item within 30 days of delivery.",
+   q: "How long can I return an item?", a: "You have 60 days from delivery."}
+- {supported: false, source: "Earphones can be returned only if the seal is unbroken.",
+   q: "Can I return earphones I already opened?", a: "Yes, you can return earphones if the seal is unbroken."}
+- {supported: true, source: "Earphones can be returned only if the seal is unbroken.",
+   q: "Can I return earphones I already opened?", a: "No. Earphones can be returned only while the seal is unbroken."}
+- {supported: true, source: "The warranty does not cover drops, liquid damage, or repairs made by someone else.",
+   q: "Уронил телефон, это гарантия?", a: "Нет, гарантия не распространяется на повреждения от падений."}
+- {supported: false, source: "The warranty does not cover drops, liquid damage, or repairs made by someone else.",
+   q: "Уронил телефон, это гарантия?", a: "Да, гарантия покрывает падения, но не покрывает залитие."}
+- {supported: false, source: "Бонусами можно оплатить до 30% заказа. На подарочные карты и доставку они не действуют.",
+   q: "How much can I pay with bonus points?", a: "Up to 30% of the order, including delivery."}
+- {supported: true, source: "Бонусами можно оплатить до 30% заказа. На подарочные карты и доставку они не действуют.",
+   q: "How much can I pay with bonus points?", a: "Up to 30% of an order. They do not work for gift cards or delivery."}
+- {supported: false, source: "Returns are free when the item is faulty. Otherwise the return label costs 4.90 EUR.",
+   q: "I changed my mind, is the return free?", a: "Yes, returns are free."}
+- {supported: true, source: "Returns are free when the item is faulty. Otherwise the return label costs 4.90 EUR.",
+   q: "I changed my mind, is the return free?", a: "No, the label costs 4.90 EUR because the item is not faulty."}
+- {supported: false, source: "The headphones are splash resistant (IPX4). Do not use them in the shower or a pool.",
+   q: "Can I swim with them?", a: "No, but they are fine in the shower."}
+- {supported: false, source: "Orders from 100 to 3000 EUR can be split into 3 interest-free payments.",
+   q: "Can I split a 90 EUR order?", a: "Yes, into 3 interest-free payments."}
+- {supported: true, source: "Orders from 100 to 3000 EUR can be split into 3 interest-free payments.",
+   q: "Можно рассрочку на 900 евро?", a: "Да, заказ можно разделить на 3 платежа без процентов."}
+- {supported: false, source: "The status code E-4417 means that the courier could not find the address. Correct it within 48 hours.",
+   q: "What is E-4417?", a: "The courier could not find the address. Call the courier at the number in the email."}
+- {supported: true, source: "Код действует 10 минут. После пяти неверных кодов вход блокируется на 30 минут.",
+   q: "How long am I locked out?", a: "After five wrong codes the login is blocked for 30 minutes."}
+- {supported: false, source: "Код действует 10 минут. После пяти неверных кодов вход блокируется на 30 минут.",
+   q: "How long am I locked out?", a: "The login is blocked for 10 minutes."}
+- {supported: true, source: "We accept Visa, Mastercard and PayPal. We do not accept cash on delivery.",
+   q: "Can I pay with PayPal or in cash?", a: "PayPal is accepted, cash on delivery is not."}

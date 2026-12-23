@@ -6,6 +6,7 @@ from groundline.config import Settings
 from groundline.db import Pool
 from groundline.documents import MAX_ATTEMPTS, Documents
 from groundline.embeddings import OfflineEmbedder
+from groundline.screening import OfflineScreener
 from groundline.worker import Worker
 
 
@@ -59,7 +60,7 @@ async def test_result_for_a_replaced_upload_is_dropped(
     stale = await documents.claim()
     assert stale
     await documents.put("a.txt", "text", b"second")
-    assert not await documents.complete(stale, "t", [], [], "m")
+    assert not await documents.complete(stale, "t", [], [], [], "m")
     await documents.fail(stale, "late failure")
     await worker.run_once()
     assert await chunk_texts(pool) == ["second"]
@@ -80,7 +81,7 @@ async def test_job_of_a_dead_worker_is_taken_over(pool: Pool, documents: Documen
     await make_due(pool)  # the lease ran out
     second = await documents.claim()
     assert second and second.attempts == 2
-    assert not await documents.complete(first, "t", [], [], "m")
+    assert not await documents.complete(first, "t", [], [], [], "m")
 
 
 async def test_job_that_kills_workers_is_given_up(
@@ -98,7 +99,7 @@ async def test_job_that_kills_workers_is_given_up(
 async def test_failed_embedding_is_retried_and_hides_the_cause(
     pool: Pool, documents: Documents, settings: Settings
 ) -> None:
-    broken = Worker(documents, BrokenEmbedder(), settings)
+    broken = Worker(documents, BrokenEmbedder(), OfflineScreener(), settings)
     doc, _ = await documents.put("a.txt", "text", b"x")
     for attempt in range(1, MAX_ATTEMPTS + 1):
         assert await broken.run_once()
