@@ -93,7 +93,7 @@ async def test_every_v1_endpoint_needs_the_token(
         if path.startswith("/v1")
         for method in item
     ]
-    assert len(calls) == 25
+    assert len(calls) == 26
     # Signing in, signing out and visitors: see test_channels.py.
     for public in (
         ("post", "/v1/console/session"),

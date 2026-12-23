@@ -27,6 +27,7 @@ from groundline.documents import Document
 from groundline.extract import KINDS, kind_of
 from groundline.search import Passage
 from groundline.services import Key, Name, Text, Use, Version, Wait, services_from
+from groundline.telegram import create_link
 
 log = logging.getLogger("groundline.api")
 
@@ -63,6 +64,15 @@ class OpenedConversation(BaseModel):
     id: UUID
     # Give it to the widget of this customer; it opens this conversation only.
     token: str
+
+
+class NewTelegramLink(BaseModel):
+    customer_id: Name
+
+
+class TelegramLink(BaseModel):
+    # For https://t.me/<your bot>?start=<code>. Works once, for 15 minutes.
+    code: str
 
 
 class AskRequest(BaseModel):
@@ -218,6 +228,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if await use.conversations.get(id) is None:
             raise HTTPException(404, "No such conversation.")
         await use.conversations.receive(id, body.text, body.key)
+
+    @app.post("/v1/telegram-links", status_code=201, dependencies=guarded, tags=["conversations"])
+    async def link_telegram(use: Use, body: NewTelegramLink) -> TelegramLink:
+        """Let a signed-in customer continue in Telegram as themselves."""
+        return TelegramLink(code=await create_link(use.pool, body.customer_id))
 
     if origins := [o.strip() for o in settings.widget_origins.split(",") if o.strip()]:
         # No credentials: the console's cookie is never sent from another site.
