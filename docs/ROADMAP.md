@@ -7,4 +7,6 @@
   execution, append-only log; answers are verified against their sources
 - [x] **M4. Channels**: website widget, Telegram, operator console with live takeover, personal
   operator accounts, rate limits
-- [ ] **M5. Release**: metrics and traces, public demo, published results
+- [x] **M5. Operation**: metrics, alerts, a dashboard and traces; daily ceiling and retention; a setup
+  for a public server; images and notes for releases
+- [ ] A public demo

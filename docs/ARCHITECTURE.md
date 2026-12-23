@@ -37,6 +37,7 @@ stateful part.
 | `widget`, `console` | HTTP endpoints for browsers: customers and operators |
 | `telegram` | The Telegram bot |
 | `operators`, `limits` | Accounts and sessions; rate limits |
+| `telemetry` | Metrics and traces |
 | `services` | Puts the parts together |
 | `documents` | Documents, chunks and the indexing queue |
 | `worker` | extract → chunk → embed → screen → store |
@@ -161,6 +162,21 @@ takes no key; a crash between sending and noting it repeats a message.
 framework along. Everything is inserted as text, never as HTML. What a tool returned stays inside:
 customers only see that their order data was used.
 
+## Operation
+
+**Metrics answer three questions:** does anybody wait, do replies fail, and what do the documents
+lack. Queue lengths come from the database, measured by the worker every 15 seconds; everything else
+is counted where it happens. They have a port of their own, so a mistake in a proxy rule cannot
+publish them. Counters start at zero for every known outcome, because Prometheus does not see the
+first event of a series that begins at one, and the first failure is the interesting one.
+
+**A trace is one reply:** search, model calls, tools and the check of the answer. The trace continues
+in the model gateway through the `traceparent` header. The first look at one paid off: a quarter of
+the waiting time was the local model server swapping two models that do not fit into 12 GB together.
+
+**Nobody's words leave through telemetry.** Of an error only its type is recorded, because its message
+may quote a customer. A test checks this.
+
 ## Security notes
 
 - **Operators** have personal accounts (scrypt). The session is an `HttpOnly`, `SameSite=Strict`
@@ -168,9 +184,11 @@ customers only see that their order data was used.
   names the account that decided. A new password or disabling an account ends its sessions.
 - **Rate limits** are counted in PostgreSQL: new conversations and messages per network address,
   messages per conversation and Telegram chat, sign-in attempts. They slow down one abuser, not a
-  botnet: also set a budget on the model key, for example in Switchyard.
+  botnet; against that there is a daily ceiling for all strangers together. Also set a budget on the
+  model key, for example in Switchyard.
+- **Old messages** are deleted after `GROUNDLINE_RETENTION_DAYS`. Actions and their log stay, with the
+  customer's id and the reason they gave: they are the record of what was paid and why.
 - There is no two-factor sign-in. Restrict `/console` and `/v1/console` to your network if you can.
-
 - **Prompt injection.** Every chunk is screened once, when it is indexed, by a model call whose
   only outcome is a label; anything but a clear "clean" is quarantined, and `GET /v1/documents`
   shows how many. Documents never share a message with the rules, and `<source>` tags inside them
