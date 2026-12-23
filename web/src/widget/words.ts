@@ -18,6 +18,7 @@ const en = {
   failed: "Not sent.",
   retry: "Try again",
   busy: "Too many messages. Please wait a minute.",
+  full: "The assistant has reached its limit for today. Please come back tomorrow.",
   offline: "No connection. Trying again.",
 };
 
@@ -39,6 +40,7 @@ const ru: typeof en = {
   failed: "Не отправлено.",
   retry: "Повторить",
   busy: "Слишком много сообщений. Подождите минуту.",
+  full: "На сегодня лимит ассистента исчерпан. Напишите, пожалуйста, завтра.",
   offline: "Нет связи. Пробую снова.",
 };
 

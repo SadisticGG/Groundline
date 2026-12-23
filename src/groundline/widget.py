@@ -20,6 +20,7 @@ from groundline.limits import network
 from groundline.services import Key, Services, Text, Use, Version, Wait
 
 _BUSY = "Too many messages. Please wait a little."
+_FULL = "The assistant has reached its limit for today."
 
 
 class Opened(BaseModel):
@@ -133,6 +134,8 @@ def router(settings: Settings) -> APIRouter:
         address = network(request.client.host if request.client else None)
         if not await _within_limits(use, id, address):
             raise HTTPException(429, _BUSY)
+        if not await use.limits.allow_today(settings.daily_messages):
+            raise HTTPException(503, _FULL)
         await use.conversations.receive(id, body.text, body.key)
 
     @r.post("/person", status_code=202)

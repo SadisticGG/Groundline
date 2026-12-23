@@ -28,6 +28,7 @@ from groundline.extract import KINDS, kind_of
 from groundline.search import Passage
 from groundline.services import Key, Name, Text, Use, Version, Wait, services_from
 from groundline.telegram import create_link
+from groundline.telemetry import CountRequests, start_telemetry
 from groundline.web import mount_web
 
 log = logging.getLogger("groundline.api")
@@ -87,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        start_telemetry(settings, "api")
         async with create_pool(settings.database_url.get_secret_value()) as pool:
             await migrate(pool)
             app.state.services = services_from(settings, pool)
@@ -107,6 +109,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
         max_body_size=settings.max_upload_bytes + _MULTIPART_OVERHEAD,
     )
+    app.add_middleware(CountRequests)
     guarded = [Depends(authenticate)]
 
     @app.exception_handler(RequestValidationError)

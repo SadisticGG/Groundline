@@ -7,6 +7,7 @@ arguments that decide whose data is touched: `customer_id` and
 
 import json
 import logging
+import time
 import tomllib
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from mcp import Client
 from pydantic import BaseModel, ConfigDict
 
 from groundline.config import Settings
+from groundline.telemetry import TOOL_CALLS, span
 
 log = logging.getLogger("groundline.tools")
 
@@ -152,6 +154,22 @@ class Toolbox:
         self, spec: ToolSpec, arguments: dict[str, Any], *, customer_id: str | None, key: str
     ) -> dict[str, Any]:
         """Raises ToolRefused if the tool declined; anything else means "outcome unknown"."""
+        started = time.perf_counter()
+        outcome = "error"
+        try:
+            with span(f"tool {spec.name}"):
+                result = await self._call(spec, arguments, customer_id, key)
+            outcome = "ok"
+            return result
+        except ToolRefused:
+            outcome = "refused"
+            raise
+        finally:
+            TOOL_CALLS.labels(spec.name, outcome).observe(time.perf_counter() - started)
+
+    async def _call(
+        self, spec: ToolSpec, arguments: dict[str, Any], customer_id: str | None, key: str
+    ) -> dict[str, Any]:
         if spec.needs_customer and customer_id is None:
             raise ToolRefused("This needs a customer who is signed in.")
         given = {k: v for k, v in arguments.items() if k not in _HIDDEN}

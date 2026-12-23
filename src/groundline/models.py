@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 
 from groundline.config import Settings
 from groundline.search import Passage
+from groundline.telemetry import model_call
 
 # What a model says instead of an answer when the passages do not contain one.
 NO_ANSWER = "NO_ANSWER"
@@ -82,26 +83,30 @@ class OpenAIModel:
         reason: str | None = None
         usage = None
         create: Any = self._client.chat.completions.create  # options are untyped
-        stream = await create(
-            model=self._model,
-            messages=build_messages(question, passages),
-            stream=True,
-            stream_options={"include_usage": True},
-            **self._options,
-        )
-        async with stream:
-            async for part in stream:
-                usage = part.usage or usage
-                for choice in part.choices[:1]:
-                    reason = choice.finish_reason or reason
-                    if choice.delta.content:
-                        yield choice.delta.content
-        yield Finish(
-            # A stream that ends without a reason was cut off on the way.
-            truncated=reason in (None, "length"),
-            input_tokens=usage.prompt_tokens if usage else None,
-            output_tokens=usage.completion_tokens if usage else None,
-        )
+        with model_call("chat", self._model) as call:
+            stream = await create(
+                model=self._model,
+                messages=build_messages(question, passages),
+                stream=True,
+                stream_options={"include_usage": True},
+                extra_headers=call.headers,
+                **self._options,
+            )
+            async with stream:
+                async for part in stream:
+                    usage = part.usage or usage
+                    for choice in part.choices[:1]:
+                        reason = choice.finish_reason or reason
+                        if choice.delta.content:
+                            yield choice.delta.content
+            finish = Finish(
+                # A stream that ends without a reason was cut off on the way.
+                truncated=reason in (None, "length"),
+                input_tokens=usage.prompt_tokens if usage else None,
+                output_tokens=usage.completion_tokens if usage else None,
+            )
+            call.used(finish.input_tokens, finish.output_tokens)
+        yield finish
 
 
 _STOPWORDS = frozenset(
@@ -224,9 +229,15 @@ class OpenAIChat:
 
     async def reply(self, prompt: str) -> str:
         create: Any = self._client.chat.completions.create  # options are untyped
-        done = await create(
-            model=self._model, messages=[{"role": "user", "content": prompt}], **self._options
-        )
+        with model_call("judge", self._model) as call:
+            done = await create(
+                model=self._model,
+                messages=[{"role": "user", "content": prompt}],
+                extra_headers=call.headers,
+                **self._options,
+            )
+            if done.usage:
+                call.used(done.usage.prompt_tokens, done.usage.completion_tokens)
         return done.choices[0].message.content or ""
 
 
@@ -258,7 +269,16 @@ class OpenAIToolChat:
     async def turn(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Turn:
         create: Any = self._client.chat.completions.create  # options are untyped
         extra = {"tools": tools} if tools else {}
-        done = await create(model=self._model, messages=messages, **extra, **self._options)
+        with model_call("chat", self._model) as call:
+            done = await create(
+                model=self._model,
+                messages=messages,
+                extra_headers=call.headers,
+                **extra,
+                **self._options,
+            )
+            if done.usage:
+                call.used(done.usage.prompt_tokens, done.usage.completion_tokens)
         choice = done.choices[0]
         return Turn(
             text=choice.message.content or "",

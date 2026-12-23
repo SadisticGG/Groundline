@@ -255,7 +255,8 @@ class Widget {
       await this.post("messages", { text: message.text, key: message.key });
       this.arrived.add(message.key);
     } catch (error) {
-      message.error = (error as Refused).status === 429 ? say.busy : say.failed;
+      const { status } = error as Refused;
+      message.error = status === 429 ? say.busy : status === 503 ? say.full : say.failed;
       this.draw();
     }
     this.listen();

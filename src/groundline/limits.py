@@ -28,11 +28,14 @@ class Limits:
             row = await cur.fetchone()
         return row is not None and row["count"] <= times
 
-    async def sweep_once(self) -> bool:
+    async def allow_today(self, times: int | None) -> bool:
+        """The ceiling for all strangers together. None: there is none."""
+        return times is None or await self.allow("today", times, timedelta(days=1))
+
+    async def sweep_once(self) -> None:
         """Forget finished windows: the keys contain addresses of visitors."""
         async with self._pool.connection() as conn:
             await conn.execute("DELETE FROM rate_limits WHERE window_end <= now()")
-        return False  # nothing more to do for now
 
 
 def network(address: str | None) -> str:
