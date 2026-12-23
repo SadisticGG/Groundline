@@ -89,15 +89,15 @@ async def _play(
         models.verifier,
         passages=settings.search_limit,
     )
-    conversation = await conversations.create("anna")
+    id, _ = await conversations.create("anna")
     called: list[str] = []
     for text in s.say:
-        history = await conversations.messages(conversation.id)
-        reply = await agent.reply(conversation, history, text)
+        await conversations.receive(id, text)
+        turn = await conversations.claim()
+        assert turn  # noqa: S101  # it was received a moment ago
+        reply = await agent.reply(turn.conversation, turn.history, turn.question)
         called += reply.called
-        await conversations.add_exchange(
-            conversation.id, text, reply.answer.text, reply.answer.citations, None
-        )
+        await conversations.answer(turn, reply.answer.text, reply.answer.citations, None)
     waiting = [a for a in await actions.browse("pending", 50)]
     answer = reply.answer
     text = re.sub(r"\[\d+\]", "", answer.text).replace("*", "")
